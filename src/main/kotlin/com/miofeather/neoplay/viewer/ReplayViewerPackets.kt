@@ -5,11 +5,13 @@ import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket
 import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket
+import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket
 
 object ReplayViewerPackets {
     private val ALLOWED_SERVERBOUND: Set<Class<out Packet<*>>> = setOf(
         ServerboundChatCommandPacket::class.java,
         ServerboundChatCommandSignedPacket::class.java,
+        ServerboundCommandSuggestionPacket::class.java,
         ServerboundKeepAlivePacket::class.java
     )
     private val ALLOWED_CLIENTBOUND: Set<Class<out Packet<*>>> = setOf(

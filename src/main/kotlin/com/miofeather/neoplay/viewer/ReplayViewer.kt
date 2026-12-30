@@ -288,6 +288,7 @@ class ReplayViewer internal constructor(
         when (packet) {
             is ServerboundChatCommandPacket -> ReplayViewerCommands.handleCommand(packet.command, this)
             is ServerboundChatCommandSignedPacket -> ReplayViewerCommands.handleCommand(packet.command, this)
+            is ServerboundCommandSuggestionPacket -> ReplayViewerCommands.handleSuggestions(packet, this)
         }
     }
 
@@ -432,7 +433,6 @@ class ReplayViewer internal constructor(
         this.connection.startViewingReplay(this)
 
         this.removeServerState()
-        ReplayViewerCommands.sendCommandPacket(this::send)
     }
 
     private fun addBackToServer() {
@@ -553,6 +553,7 @@ class ReplayViewer internal constructor(
 
     private fun shouldSendPacket(packet: Packet<*>): Boolean {
         return when (packet) {
+            is ClientboundCommandsPacket, is ClientboundCommandSuggestionsPacket -> false
             is ClientboundGameEventPacket -> packet.event != CHANGE_GAME_MODE
             is ClientboundPlayerPositionPacket -> {
                 if (!packet.relativeArguments.containsAll(setOf(RelativeMovement.X, RelativeMovement.Y, RelativeMovement.Z))) {
@@ -598,6 +599,7 @@ class ReplayViewer internal constructor(
                 this.send(ClientboundRespawnPacket(packet.commonPlayerSpawnInfo, ClientboundRespawnPacket.KEEP_ALL_DATA))
                 this.resendModdedPackSync()
                 this.send(ClientboundGameEventPacket(CHANGE_GAME_MODE, GameType.SPECTATOR.id.toFloat()))
+                ReplayViewerCommands.sendCommandPacket(this::send)
             }
             is ClientboundRespawnPacket -> {
                 this.send(ClientboundGameEventPacket(CHANGE_GAME_MODE, GameType.SPECTATOR.id.toFloat()))

@@ -2,10 +2,12 @@ package com.miofeather.neoplay.viewer
 
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.arguments.FloatArgumentType
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.tree.RootCommandNode
 import com.miofeather.neoplay.util.DateTimeUtils.formatHHMMSS
 import com.miofeather.neoplay.viewer.ReplayViewerUtils.getViewingReplay
@@ -18,8 +20,10 @@ import net.minecraft.commands.arguments.TimeArgument
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.game.ClientGamePacketListener
+import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket
+import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket
 import java.util.function.Consumer
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -45,6 +49,19 @@ object ReplayViewerCommands {
         val source = player.createCommandSourceStack().withSource(ReplayViewerCommandSource(viewer))
         val result = this.dispatcher.parse(command, source)
         player.server.commands.performCommand(result, command)
+    }
+
+    fun handleSuggestions(packet: ServerboundCommandSuggestionPacket, viewer: ReplayViewer) {
+        val source = viewer.player.createCommandSourceStack().withSource(ReplayViewerCommandSource(viewer))
+        val input = StringReader(packet.command)
+        if (input.canRead() && input.peek() == '/') input.skip()
+        val parsed = this.dispatcher.parse(input, source)
+        this.dispatcher.getCompletionSuggestions(parsed).thenAccept { suggestions ->
+            if (viewer.connection.getViewingReplay() === viewer) {
+                val limited = Suggestions(suggestions.range, suggestions.list.take(1000))
+                viewer.send(ClientboundCommandSuggestionsPacket(packet.id, limited))
+            }
+        }
     }
 
     private fun registerReplayViewCommand() {
@@ -81,7 +98,13 @@ object ReplayViewerCommands {
                                 ).executes { jumpToMarker(it, null, 0) }
                             ).then(
                                 Commands.literal("named").then(
-                                    Commands.argument("name", StringArgumentType.string()).then(
+                                    Commands.argument("name", StringArgumentType.string()).suggests { context, builder ->
+                                        val names = context.source.getReplayViewer().getMarkers()
+                                            .mapNotNull { it.name }
+                                            .distinct()
+                                            .map(StringArgumentType::escapeIfRequired)
+                                        SharedSuggestionProvider.suggest(names, builder)
+                                    }.then(
                                         Commands.argument("offset", TimeArgument.time(Int.MIN_VALUE)).executes(::jumpToMarker)
                                     ).executes { jumpToMarker(it, offset = 0) }
                                 )
