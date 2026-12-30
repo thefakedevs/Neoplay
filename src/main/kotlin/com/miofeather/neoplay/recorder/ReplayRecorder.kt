@@ -55,8 +55,10 @@ abstract class ReplayRecorder(
 ) {
     private val packets by lazy { Object2ObjectOpenHashMap<String, DebugPacketData>() }
 
-    @Suppress("LeakingThis")
-    protected val writer: ReplayWriter = ServerReplay.config.defaultEncoding.create(recordings, fileNamePrefix).invoke(this)
+    // Writers can read recorder metadata off-thread as soon as they are created.
+    protected val writer: ReplayWriter by lazy {
+        ServerReplay.config.defaultEncoding.create(recordings, fileNamePrefix).invoke(this)
+    }
 
     private var start: Long = 0
 

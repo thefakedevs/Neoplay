@@ -66,8 +66,8 @@ object PlayerRecorders {
             recordings,
             fileNamePrefix
         )
-        this.players[profile.id] = recorder
         RecorderRecoverer.add(recorder)
+        this.players[profile.id] = recorder
         return recorder
     }
 

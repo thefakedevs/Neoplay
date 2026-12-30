@@ -54,9 +54,9 @@ object ChunkRecorders {
             name,
             ServerReplay.config.chunkRecordingPath.resolve(name)
         )
+        RecorderRecoverer.add(recorder)
         this.chunks[area] = recorder
         this.chunksByName[name] = recorder
-        RecorderRecoverer.add(recorder)
         return recorder
     }
 
