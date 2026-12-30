@@ -1,60 +1,44 @@
-# 构建与发布
+# Build and release
 
-## 本地构建
+## Build locally
 
-Windows：
+On Windows
 
 ```powershell
 .\gradlew.bat build
 ```
 
-Linux 或 macOS：
+On Linux or macOS
 
 ```bash
 ./gradlew build
 ```
 
-构建产物位于：
+Artifacts are written to `build/libs`. Install `neoplay-<version>-1.21.1-neoforge-all.jar` on the server.
 
-```text
-build/libs
-```
+## GitHub Actions
 
-服务器部署使用：
-
-```text
-neoplay-<version>-1.21.1-neoforge-all.jar
-```
-
-## GitHub Actions 构建
-
-仓库包含 Gradle 构建和发布 workflow。推送和 pull request 会运行：
+Pushes and pull requests run the Gradle build and release workflow, which invokes
 
 ```bash
 ./gradlew build -Pmod_version=<version>-1.21.1-neoforge
 ```
 
-发布版本沿用 Phone 仓库的提交模式：只有提交信息第一行的第一个词是 `v` 开头的版本号时才会发布 release。例如正式版提交标题写成：
+A release is published only when the first word of the commit subject is a version starting with `v`, following the convention from the Phone repository. A subject of `v0.0.7` builds version `0.0.7-1.21.1-neoforge`, creates the `v0.0.7` release, and uploads `build/libs/*-all.jar`. If `.github/release-notes/v0.0.7.md` exists, it is used as the release description. Regular commits only run the build.
 
-```text
-v0.0.7
-```
+## GitHub Pages
 
-workflow 会自动构建 `0.0.7-1.21.1-neoforge`，创建 `v0.0.7` release，并上传 `build/libs/*-all.jar`。如果存在 `.github/release-notes/v0.0.7.md`，会把它作为 release 说明。普通提交只运行构建，不发布版本。
+To enable the MkDocs site
 
-## GitHub Pages 文档
+1. Open the GitHub repository's Settings.
+2. Open Pages.
+3. Select GitHub Actions as the source.
+4. Push to `main` or `master`.
 
-仓库包含 MkDocs 文档配置和 Pages workflow。启用方式：
-
-1. 打开 GitHub 仓库的 Settings。
-2. 进入 Pages。
-3. Source 选择 GitHub Actions。
-4. 推送到 `main` 或 `master`。
-
-workflow 会执行：
+The workflow runs
 
 ```bash
 mkdocs build --strict
 ```
 
-如果仓库已经在 Settings -> Pages 中选择 GitHub Actions 作为 Source，workflow 会将生成的 `site/` 发布到 GitHub Pages。未启用 Pages 时，workflow 只构建文档并跳过部署，避免因为 Pages site 还不存在而让文档构建失败。
+It publishes `site/` to GitHub Pages when Pages is enabled with GitHub Actions as the source. When Pages is disabled, the workflow builds the documentation and skips deployment.

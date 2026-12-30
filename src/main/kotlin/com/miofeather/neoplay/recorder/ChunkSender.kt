@@ -135,7 +135,7 @@ interface ChunkSender {
             }
         }
         if (skipped > 0) {
-            ServerReplay.logger.info("初始区块快照跳过了 $skipped 个尚未加载的区块；这些区块加载后会继续录制。")
+            ServerReplay.logger.info("The initial chunk snapshot skipped $skipped unloaded chunk(s). They will be recorded when they load.")
         }
     }
 

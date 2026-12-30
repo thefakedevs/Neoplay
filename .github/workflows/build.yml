@@ -82,9 +82,9 @@ jobs:
             {
               echo "# Neoplay ${{ steps.version.outputs.version }}"
               echo
-              echo "本次发布由提交 ${{ github.sha }} 自动构建。"
+              echo "This release was built automatically from commit ${{ github.sha }}."
               echo
-              echo "构建产物请下载 \`neoplay-${{ steps.version.outputs.version }}-all.jar\`。"
+              echo "Download \`neoplay-${{ steps.version.outputs.version }}-all.jar\` for server installation."
             } > "$OUTPUT_PATH"
           fi
 

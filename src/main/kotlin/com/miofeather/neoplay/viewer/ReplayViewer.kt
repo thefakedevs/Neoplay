@@ -180,11 +180,11 @@ class ReplayViewer internal constructor(
             } catch (e: CancellationException) {
                 // Restarts and closes cancel the stream as part of the normal viewer lifecycle.
             } catch (e: Exception) {
-                ServerReplay.logger.error("观看回放时出现异常", e)
+                ServerReplay.logger.error("Replay playback failed", e)
                 runOnServerThread {
                     stop()
                     player.sendSystemMessage(
-                        Component.literal("观看回放时出现异常，详情请查看服务器日志。")
+                        Component.literal("Playback failed. See the server log for details.")
                             .withStyle(ChatFormatting.RED)
                     )
                 }
@@ -208,7 +208,7 @@ class ReplayViewer internal constructor(
         try {
             this.replay.close()
         } catch (e: IOException) {
-            ServerReplay.logger.error("关闭正在观看的回放文件 ${this.location} 失败", e)
+            ServerReplay.logger.error("Could not close replay file ${this.location}", e)
         }
 
         if (job != null && !job.isCompleted) {
@@ -407,7 +407,7 @@ class ReplayViewer internal constructor(
             .append(" ")
             .append(Component.literal(progress.formatHHMMSS()).withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
         if (this.paused) {
-            title.append(Component.literal("（已暂停）").withStyle(ChatFormatting.DARK_AQUA))
+            title.append(Component.literal(" (Paused)").withStyle(ChatFormatting.DARK_AQUA))
         }
         this.bossbar.name = title
 

@@ -1,96 +1,52 @@
-# 回放格式
+# Replay formats
 
-Neoplay 目前支持三种录制模式。
+Neoplay supports three recording modes.
 
 ## Replay Mod
 
-配置值：
+Set `"default_encoding": "replay_mod"` to save `*.mcpr` files.
 
-```json
-"default_encoding": "replay_mod"
-```
-
-输出文件：
-
-```text
-*.mcpr
-```
-
-特性：
-
-- 支持 `/replay view` 服务器内查看。
-- 支持 `/replay download` 下载。
-- 兼容 Replay Mod 客户端。
-- 支持资源包写入。
+- View replays on the server with `/replay view`.
+- Download replays with `/replay download`.
+- Open files in a client with Replay Mod.
+- Include resource packs when configured.
 
 ## Flashback
 
-配置值：
+Set `"default_encoding": "flashback"` to save `*.zip` files.
 
-```json
-"default_encoding": "flashback"
-```
+- Record from the server and download the result.
+- Save Flashback replay chunks, tick actions, chunk caches, and markers.
+- Open the downloaded ZIP in a client with Flashback.
 
-输出文件：
+## Dual format
 
-```text
-*.zip
-```
+Set `"default_encoding": "both"` to write both formats during the same recording.
 
-特性：
-
-- 支持服务端录制和下载。
-- 支持 Flashback chunked 文件结构、tick action、chunk cache、markers。
-- 需要安装 Flashback 的客户端打开。
-- 当前不支持 `/replay view` 服务器内查看。
-
-## 双格式
-
-配置值：
-
-```json
-"default_encoding": "both"
-```
-
-输出文件示例：
+Example output
 
 ```text
-2026-07-10_00-30-00-both-replay_mod.mcpr
-2026-07-10_00-30-00-both-flashback.zip
+2026-07-10--00-30-00-both-replay_mod.mcpr
+2026-07-10--00-30-00-both-flashback.zip
 ```
 
-特性：
+`/replay view` opens the MCPR. `/replay download` can retrieve either file. Recovery tracks the two temporary recording paths separately after an unexpected interruption.
 
-- 同一次录制同时写 Replay Mod 和 Flashback。
-- `/replay view` 使用 `.mcpr`。
-- `/replay download` 可以下载 `.mcpr` 或 `.zip`。
-- 异常中断恢复会分别追踪两个临时录制路径。
+## Which format to choose
 
-## 选择建议
+- For the server-side viewer, choose `replay_mod`.
+- For Flashback playback, choose `flashback`.
+- To distribute both formats, choose `both`.
 
-- 需要服内查看：选择 `replay_mod`。
-- 只给 Flashback 客户端使用：选择 `flashback`。
-- 需要同时分发两种客户端格式：选择 `both`。
+Dual format writes the same server packet stream to two formats and requires more resources than recording a single format.
 
-双格式会把同一批服务端包写入两个容器，性能开销高于单格式录制。
+## Automatic CMagic recordings
 
-## CMagic 自动录制命名
+When CMagic integration is enabled, automatic recordings use the current default format and are stored separately from manual recordings.
 
-CMagic 兼容启用后，开演自动录制会使用当前默认录制模式，但会和手动录制分开保存。
+The default directory is `recordings/cmagic/<session>/<role>/<name>/`, and the default filename prefix is `cmagic-`.
 
-默认路径：
-
-```text
-recordings/cmagic/<session>/<role>/<name>/
-```
-
-默认文件名前缀：
-
-```text
-cmagic-
-```
-
-例如 Replay Mod 模式下可能生成：
+An example in Replay Mod format
 
 ```text
 recordings/cmagic/2026-07-10--21-00-00/majo/Dev_<uuid>/cmagic-2026-07-10--21-00-05.mcpr

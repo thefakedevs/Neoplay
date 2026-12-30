@@ -1,50 +1,50 @@
 # Neoplay
 
+Neoplay is a server-side replay recording mod for Minecraft 1.21.1 on NeoForge. It records individual players or fixed areas and can save Replay Mod `.mcpr` replays, Flashback `.zip` replays, or both. It also provides an in-game MCPR viewer and optional replay downloads.
+
+Neoplay ports [ServerReplay by senseiwells](https://github.com/senseiwells/ServerReplay) to NeoForge. It uses NeoForge events, ModDevGradle, access transformers, and `neoforge.mods.toml` metadata. It runs without Fabric Loader, Fabric API, or a server-side compatibility layer.
+
 ## SvoCraft
 
-Серверная сборка для Minecraft 1.21.1, NeoForge 21.1.211+ и Kotlin for Forge 5.x. На остановленном сервере замените старый Neoplay в `mods/` на JAR с суффиксом `-all.jar` из [релизов форка](https://github.com/thefakedevs/Neoplay/releases) и запустите сервер. Для просмотра MCPR через `/replay view` клиенту устанавливать Neoplay не требуется. Для новых ZIP Flashback с предметами модов используйте Flashback NeoForge Fixed 1.0.27. Старые ZIP остаются без снимка реестров, поэтому для них понадобится новый экспорт с записью этих данных.
+For Minecraft 1.21.1, NeoForge 21.1.211 or later, and Kotlin for Forge 5.x, use the `-all.jar` from the [SvoCraft fork releases](https://github.com/thefakedevs/Neoplay/releases). Stop the server, replace the previous Neoplay JAR in `mods/`, and start the server again.
 
-Сборка восстанавливает пакеты ресурсов TaCZ при входе в MCPR и возвращении на сервер, записывает реестры NeoForge в новые Flashback ZIP и позволяет перематывать MCPR на паузе. Для записи сразу в оба формата используйте `/replay encoding both`. При первом подключении мода включите запись командой `/replay enable`.
+The SvoCraft build resynchronizes TaCZ gun packs when opening an MCPR and returning to the live game. It writes NeoForge registry snapshots to new Flashback ZIPs and supports seeking while MCPR playback is paused. Use Flashback NeoForge Fixed 1.0.27 to view new ZIPs with modded items. Older ZIPs need a new recording to include these snapshots. Players can use the server's `/replay view` command without installing Neoplay on their clients.
 
-Neoplay 是一个面向 NeoForge 1.21.1 的服务端回放录制 Mod。它可以在服务器侧录制兼容 Replay Mod 的 `.mcpr` 回放文件，也可以切换为 Flashback `.zip` 录制格式，或同时录制两种格式，支持玩家录制、区块区域录制、服内查看 Replay Mod 回放和回放下载。
+Use `/replay encoding both` to record in both formats. Use `/replay enable` to enable automatic recording on a fresh installation.
 
-本项目移植自 [senseiwells/ServerReplay](https://github.com/senseiwells/ServerReplay)，目标版本锁定为 Minecraft `1.21.1`。当前移植版完全基于 NeoForge 原生能力实现：使用 NeoForge 事件、ModDevGradle、Access Transformer 和 `neoforge.mods.toml` 元数据，不依赖 Fabric Loader、Fabric API 或运行时兼容层。
+## Features
 
-## 功能
+- Record one or more players from the server.
+- Record a named, fixed area of chunks.
+- Save Replay Mod `.mcpr` files, Flashback `.zip` files, or both.
+- Watch saved MCPR replays in-game using `/replay view`.
+- Add markers while recording.
+- Share optional HTTP download links for MCPR and Flashback ZIP files.
+- Get command feedback in English.
+- Use optional compatibility with C2ME, Carpet, VMP, Servux, and Syncmatica.
+- Use optional CMagic integration to record online majo and operator players when a performance starts and save their recordings when it ends.
 
-- 在服务端录制一个或多个玩家的回放。
-- 录制固定区块区域，支持为区块录制命名。
-- 保存兼容 Replay Mod 的 `.mcpr` 文件。
-- 可选保存 Flashback `.zip` 文件。
-- 可选 `both` 双格式模式，同时保存 `.mcpr` 和 `.zip`。
-- 通过 `/replay view` 在游戏内查看已保存的 Replay Mod `.mcpr` 回放。
-- 在录制过程中添加回放标记。
-- 可选的 HTTP 回放下载链接，支持 `.mcpr` 和 `.zip`。
-- 中文指令反馈。
-- 针对 NeoForge 1.21.1 的兼容性处理，包括面向 C2ME、Carpet、VMP、Servux 和 Syncmatica 的可选兼容层。
-- 可选 CMagic 兼容：在 CMagic 开演时自动录制 majo 和 operator 玩家，闭幕时自动停止保存。
-
-## 运行需求
+## Requirements
 
 - Minecraft `1.21.1`
 - NeoForge `21.1.x`
 - Java `21`
-- [Kotlin For Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge) `5.x`
+- [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge) `5.x`
 
-服务器部署请使用 `-all` 结尾的构建产物。非 `-all` jar 是开发用的精简产物，不包含 ReplayStudio。
+Use the `-all.jar` for server installation. The slim development JAR omits ReplayStudio.
 
-## 安装
+## Installation
 
-1. 构建或下载 `neoplay-<version>-1.21.1-neoforge-all.jar`。
-2. 在服务器安装 Kotlin For Forge。
-3. 将 Neoplay 的 `-all` jar 放入服务器 `mods` 目录。
-4. 启动服务器一次，生成 `config/Neoplay/config.json`。
+1. Build or download `neoplay-<version>-1.21.1-neoforge-all.jar`.
+2. Install Kotlin for Forge on the server.
+3. Put Neoplay's `-all.jar` in the server's `mods` directory.
+4. Start the server to generate `config/Neoplay/config.json`.
 
-默认情况下，录制文件会保存到 `recordings/players` 和 `recordings/chunks`。
+By default, recordings are saved to `recordings/players` and `recordings/chunks`.
 
-## 指令
+## Commands
 
-主要指令需要权限等级 `4`。
+Main commands require permission level `4`.
 
 ```mcfunction
 /replay enable
@@ -62,9 +62,9 @@ Neoplay 是一个面向 NeoForge 1.21.1 的服务端回放录制 Mod。它可以
 /replay cmagic disable
 ```
 
-`/replay encoding` 和 `/replay mode` 都可以查看当前默认录制模式。切换模式会写入 `config/Neoplay/config.json`，服务器重启后仍会保留；`replay` 和 `replay_mod` 都表示 Replay Mod `.mcpr` 模式。
+Both `/replay encoding` and `/replay mode` show the active default recording format. Changes are saved to `config/Neoplay/config.json` and persist across restarts. `replay` and `replay_mod` both select Replay Mod MCPR output.
 
-玩家录制：
+Record players
 
 ```mcfunction
 /replay start players <players>
@@ -72,7 +72,7 @@ Neoplay 是一个面向 NeoForge 1.21.1 的服务端回放录制 Mod。它可以
 /replay stop all [save]
 ```
 
-区块录制：
+Record an area
 
 ```mcfunction
 /replay start chunks from <fromX> <fromZ> to <toX> <toZ> [in <dimension>] [named <name>]
@@ -81,7 +81,7 @@ Neoplay 是一个面向 NeoForge 1.21.1 的服务端回放录制 Mod。它可以
 /replay stop chunks all [save]
 ```
 
-已保存回放的查看和下载：
+View or download saved replays
 
 ```mcfunction
 /replay view players <name> <replay>
@@ -92,94 +92,82 @@ Neoplay 是一个面向 NeoForge 1.21.1 的服务端回放录制 Mod。它可以
 /replay download cmagic <session> <role> <name> <replay>
 ```
 
-回放标记：
+Add replay markers
 
 ```mcfunction
 /replay marker add players <players> [marker]
 /replay marker add chunks named <name> [marker]
 ```
 
-在游戏内查看回放时，额外控制指令会暴露在 `/replay view` 下，包括暂停、倍速、跳转、进度条、重置镜头、列出标记和关闭回放等操作。
+During in-game playback, use the commands under `/replay view` to pause, change playback speed, seek, show or hide progress, reset the camera, list markers, or close the replay.
 
-`/replay view` 只支持 Replay Mod `.mcpr`。Flashback `.zip` 文件可以通过 `/replay download` 下载，需要使用安装了 Flashback 的客户端打开；当前不会注册 Flashback 的服务器内查看命令。使用 `both` 模式时会同时保存 `*-replay_mod.mcpr` 和 `*-flashback.zip`，查看命令会打开 `.mcpr`。
+`/replay view` opens MCPR files. Download Flashback ZIPs using `/replay download` and open them in a client with Flashback. The `both` mode saves `*-replay_mod.mcpr` and `*-flashback.zip`.
 
-## 关于 Replay Mod
+## Replay Mod
 
-Neoplay 可以在服务端录制并查看回放，不要求被录制的玩家安装 Replay Mod。如果需要在普通客户端回放查看器中打开导出的 `.mcpr` 文件，请在客户端安装 Replay Mod。
+Players can be recorded and can use Neoplay's server-side viewer without installing Replay Mod. Install Replay Mod on the client to open exported MCPR files in its local viewer.
 
-## 兼容性
+## Compatibility
 
-Neoplay 会按运行环境自动启用兼容 mixin；没有安装对应 Mod 时不会加载这些兼容项。
+Neoplay loads optional compatibility mixins when their corresponding mods are present.
 
-- C2ME：替换区块加载/卸载监听路径，避免与 C2ME 的 chunk system 冲突。
-- Carpet：修正假玩家视距和假玩家连接的录制行为。
-- VMP：在 VMP 接管实体追踪时同步更新区块录制的实体追踪范围。
-- Servux、Syncmatica：过滤不适合写入回放的服务端辅助网络包。
-- CMagic：默认关闭。启用后监听 `cmagic` 的开演/闭幕事件；开演时自动录制当前在线的 majo 和 operator 玩家，闭幕时自动停止保存。自动录制保存到 `recordings/cmagic/<session>/<role>/<name>/`，文件名前缀默认为 `cmagic-`，下载和查看使用 `/replay download cmagic ...` 与 `/replay view cmagic ...`。
+- C2ME uses dedicated chunk load and unload hooks.
+- Carpet compatibility covers fake player connections and recording view distance.
+- VMP compatibility updates the entity tracking range for area recordings.
+- Servux and Syncmatica auxiliary packets that cannot be replayed are filtered out.
+- CMagic integration is disabled by default. When enabled, it records online majo and operator players from the start of a performance until its end. These recordings go to `recordings/cmagic/<session>/<role>/<name>/` and use the `cmagic-` prefix by default. Use `/replay download cmagic ...` or `/replay view cmagic ...` to access them.
 
-## 配置
+## Configuration
 
-配置文件生成位置：
+The server generates `config/Neoplay/config.json`. Common settings include
 
-```text
-config/Neoplay/config.json
-```
+- `enabled` controls automatic recording.
+- `default_encoding` accepts `replay_mod`, `flashback`, and `both`. The default is `replay_mod`.
+- `player_predicate` selects players for automatic recording.
+- `chunks` configures automatic area recordings.
+- `chunk_recording_path` and `player_recording_path` set the output directories.
+- `replay_http_port` and `allow_downloading_replays` configure HTTP replay downloads.
+- `include_resource_packs` controls whether resource packs are included in replay files.
+- `cmagic_compat.enabled` enables automatic CMagic recording. The default is off.
+- `cmagic_compat.recording_path` defaults to `recordings/cmagic`.
+- `cmagic_compat.file_prefix` defaults to `cmagic-`.
 
-常用配置项：
+Use `/replay reload` after editing the configuration while the server is running.
 
-- `enabled`：全局录制开关。
-- `default_encoding`：默认录制模式，支持 `replay_mod`、`flashback` 和 `both`，默认值为 `replay_mod`。
-- `player_predicate`：自动玩家录制规则。
-- `chunks`：自动区块区域录制规则。
-- `chunk_recording_path` 和 `player_recording_path`：录制输出目录。
-- `replay_http_port` 和 `allow_downloading_replays`：回放下载服务设置。
-- `include_resource_packs`：是否将资源包写入回放文件。
-- `cmagic_compat.enabled`：是否启用 CMagic 开演/闭幕自动录制，默认关闭。
-- `cmagic_compat.recording_path`：CMagic 自动录制输出根目录，默认 `recordings/cmagic`。
-- `cmagic_compat.file_prefix`：CMagic 自动录制文件名前缀，默认 `cmagic-`。
+## Build
 
-服务器运行时修改配置后，可执行 `/replay reload` 重新加载。
-
-## 构建
-
-Windows：
+On Windows
 
 ```powershell
 .\gradlew.bat build
 ```
 
-Linux 或 macOS：
+On Linux or macOS
 
 ```bash
 ./gradlew build
 ```
 
-构建产物输出到 `build/libs`。
+Build output goes to `build/libs`. The server artifact is `build/libs/neoplay-<version>-1.21.1-neoforge-all.jar`.
 
-用于服务器部署的文件是：
+## Documentation site
 
-```text
-build/libs/neoplay-<version>-1.21.1-neoforge-all.jar
-```
-
-## 文档站
-
-项目根目录包含 MkDocs 配置，中文文档位于 `docs/`。本地预览：
+The root MkDocs configuration builds the English documentation in `docs/`. To preview it locally
 
 ```powershell
 python -m pip install mkdocs
 python -m mkdocs serve
 ```
 
-推送到 GitHub 后，可在仓库 Pages 设置中选择 GitHub Actions，由 `.github/workflows/docs.yml` 自动发布文档网页。
+Select GitHub Actions as the source in the repository's Pages settings to publish the site with `.github/workflows/docs.yml`.
 
-## 开发说明
+## Development
 
-- 项目使用 Kotlin 和 Java 21。
-- NeoForge 元数据由 `src/main/templates/META-INF/neoforge.mods.toml` 生成。
-- `-all` jar 只内置 ReplayStudio；Kotlin 运行库由 Kotlin For Forge 提供。
-- 本地构建输出、运行目录、录制文件、日志、上游临时检出目录和本地工作区元数据已在 Git 中排除。
+- The project uses Kotlin and Java 21.
+- NeoForge mod metadata is generated from `src/main/templates/META-INF/neoforge.mods.toml`.
+- The `-all.jar` bundles ReplayStudio. Kotlin for Forge supplies the Kotlin runtime.
+- Git excludes local build outputs, run directories, recordings, logs, temporary upstream checkouts, and workspace metadata.
 
-## 许可证
+## License
 
-Neoplay 使用 MIT License 发布。部分代码来源于 senseiwells 的 ServerReplay，该项目同样使用 MIT License。
+Neoplay is licensed under the MIT License. It includes code from senseiwells' ServerReplay, which is also licensed under the MIT License.

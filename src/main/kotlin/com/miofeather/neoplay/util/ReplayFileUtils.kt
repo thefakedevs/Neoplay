@@ -17,7 +17,7 @@ object ReplayFileUtils {
                 caches.deleteRecursively()
             }
         } catch (e: IOException) {
-            ServerReplay.logger.warn("无法删除回放缓存 {}：{}", caches, e.message)
+            ServerReplay.logger.warn("Could not delete replay cache {}: {}", caches, e.message)
         }
     }
 }

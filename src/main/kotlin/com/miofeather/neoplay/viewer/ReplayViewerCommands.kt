@@ -134,7 +134,7 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         viewer.setSpeed(speed)
         context.source.sendSuccess({
-            Component.literal("已将回放速度设置为 $speed。")
+            Component.literal("Set playback speed to ${speed}x.")
         }, false)
         return Command.SINGLE_SUCCESS
     }
@@ -143,11 +143,11 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         if (viewer.setPaused(paused)) {
             context.source.sendSuccess({
-                Component.literal(if (paused) "已暂停回放。" else "已继续回放。")
+                Component.literal(if (paused) "Playback paused." else "Playback resumed.")
             }, false)
             return Command.SINGLE_SUCCESS
         }
-        context.source.sendFailure(Component.literal(if (paused) "回放已经暂停。" else "回放并未暂停。"))
+        context.source.sendFailure(Component.literal(if (paused) "Playback is already paused." else "Playback is running."))
         return 0
     }
 
@@ -155,7 +155,7 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         viewer.restart()
         context.source.sendSuccess({
-            Component.literal("已重新开始回放。")
+            Component.literal("Playback restarted.")
         }, false)
         return Command.SINGLE_SUCCESS
     }
@@ -164,11 +164,11 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         if (viewer.showProgress()) {
             context.source.sendSuccess({
-                Component.literal("已显示回放进度条。")
+                Component.literal("Playback progress bar is visible.")
             }, false)
             return Command.SINGLE_SUCCESS
         }
-        context.source.sendFailure(Component.literal("回放进度条已经显示。"))
+        context.source.sendFailure(Component.literal("Playback progress bar is already visible."))
         return 0
     }
 
@@ -176,11 +176,11 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         if (viewer.hideProgress()) {
             context.source.sendSuccess({
-                Component.literal("已隐藏回放进度条。")
+                Component.literal("Playback progress bar is hidden.")
             }, false)
             return Command.SINGLE_SUCCESS
         }
-        context.source.sendFailure(Component.literal("回放进度条已经隐藏。"))
+        context.source.sendFailure(Component.literal("Playback progress bar is already hidden."))
         return 0
     }
 
@@ -188,7 +188,7 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         viewer.resetCamera()
         context.source.sendSuccess({
-            Component.literal("已重置镜头。")
+            Component.literal("Camera reset.")
         }, false)
         return Command.SINGLE_SUCCESS
     }
@@ -201,11 +201,11 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         if (viewer.jumpToMarker(name, (offset * 50).milliseconds)) {
             context.source.sendSuccess({
-                Component.literal("已跳转到标记。")
+                Component.literal("Jumped to the marker.")
             }, false)
             return Command.SINGLE_SUCCESS
         }
-        context.source.sendFailure(Component.literal("未找到对应标记，或偏移量过大。"))
+        context.source.sendFailure(Component.literal("Marker not found or offset is out of range."))
         return 0
     }
 
@@ -214,11 +214,11 @@ object ReplayViewerCommands {
         val time = IntegerArgumentType.getInteger(context, "time")
         if (viewer.jumpTo((time * 50).milliseconds)) {
             context.source.sendSuccess({
-                Component.literal("已跳转到指定时间。")
+                Component.literal("Jumped to the specified time.")
             }, false)
             return Command.SINGLE_SUCCESS
         }
-        context.source.sendFailure(Component.literal("指定时间超出了录制范围。"))
+        context.source.sendFailure(Component.literal("The specified time is outside the recording."))
         return 0
     }
 
@@ -226,7 +226,7 @@ object ReplayViewerCommands {
         val viewer = context.source.getReplayViewer()
         val markers = viewer.getMarkers()
         if (markers.isEmpty()) {
-            context.source.sendSuccess({ Component.literal("该回放没有标记。") }, false)
+            context.source.sendSuccess({ Component.literal("This replay has no markers.") }, false)
             return 0
         }
         val component = Component.empty()
@@ -235,7 +235,7 @@ object ReplayViewerCommands {
             val time = marker.time.milliseconds.formatHHMMSS()
             component.append(Component.literal(time).withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
             component.append(": ")
-            component.append(Component.literal(marker.name ?: "未命名").withStyle(ChatFormatting.GREEN))
+            component.append(Component.literal(marker.name ?: "Unnamed").withStyle(ChatFormatting.GREEN))
             if (iter.hasNext()) {
                 component.append("\n")
             }

@@ -194,7 +194,7 @@ abstract class ReplayRecorder(
                 false
             }
         } catch (e: Exception) {
-            ServerReplay.logger.error("启动回放录制 ${this.getName()} 失败", e)
+            ServerReplay.logger.error("Failed to start recording ${this.getName()}", e)
             if (!this.stopped) {
                 this.onClosing(this.close(false))
             }
@@ -204,7 +204,7 @@ abstract class ReplayRecorder(
 
     @JvmOverloads
     fun logStart(restart: Boolean = false) {
-        this.writer.broadcastToOpsAndConsole("${if (restart) "已重新开始" else "已开始"}录制 ${this.getName()}")
+        this.writer.broadcastToOpsAndConsole("${if (restart) "Restarted" else "Started"} recording ${this.getName()}.")
     }
 
     /**
@@ -217,7 +217,7 @@ abstract class ReplayRecorder(
         }
 
         if (ServerReplay.config.debug) {
-            this.writer.broadcastToOpsAndConsole("回放 ${this.getName()} 调试包统计：\n${this.getDebugPacketData()}")
+            this.writer.broadcastToOpsAndConsole("Packet statistics for replay ${this.getName()}:\n${this.getDebugPacketData()}")
         }
 
         val future = this.close(save && this.protocol.id() == ConnectionProtocol.PLAY)
@@ -285,15 +285,15 @@ abstract class ReplayRecorder(
         val minutes = seconds % 3600 / 60
         val secs = seconds % 60
         val time = "%02d:%02d:%02d".format(hours, minutes, secs)
-        builder.append("名称", this.getName())
-        builder.append("时长", time)
+        builder.append("Name", this.getName())
+        builder.append("Duration", time)
 
         this.appendToStatus(builder)
 
-        builder.append("原始大小", FileUtils.formatSize(this.getRawRecordingSize()))
+        builder.append("Uncompressed size", FileUtils.formatSize(this.getRawRecordingSize()))
         if (ServerReplay.config.includeCompressedReplaySizeInStatus) {
             return this.getCompressedRecordingSize().thenApply {
-                "${builder.append("压缩大小", FileUtils.formatSize(it))}"
+                "${builder.append("Compressed size", FileUtils.formatSize(it))}"
             }
         }
         return CompletableFuture.completedFuture(builder.toString())
@@ -310,7 +310,7 @@ abstract class ReplayRecorder(
     protected open fun appendToStatus(builder: ToStringBuilder) {
         val duration = this.nextFileCheckTime - System.currentTimeMillis()
         if (duration > 0) {
-            builder.append("下次大小检查", duration.milliseconds.toString())
+            builder.append("Next size check", duration.milliseconds.toString())
         }
     }
 
@@ -409,7 +409,7 @@ abstract class ReplayRecorder(
         if (this.getTimestamp().milliseconds > maxDuration) {
             this.stop(true)
             this.writer.broadcastToOpsAndConsole(
-                "录制 ${this.getName()} 已超过时长限制 ${maxDuration}，已自动停止。"
+                "Recording ${this.getName()} exceeded the duration limit of $maxDuration and stopped automatically."
             )
             if (ServerReplay.config.restartAfterMaxDuration) {
                 this.restart()
@@ -470,7 +470,7 @@ abstract class ReplayRecorder(
         if (compressed > maxFileSize.bytes) {
             this.stop(true)
             this.writer.broadcastToOpsAndConsole(
-                "录制 ${this.getName()} 已超过最大文件大小 ${maxFileSize.raw}，已自动停止。"
+                "Recording ${this.getName()} exceeded the file size limit of ${maxFileSize.raw} and stopped automatically."
             )
             if (ServerReplay.config.restartAfterMaxFileSize) {
                 this.restart()

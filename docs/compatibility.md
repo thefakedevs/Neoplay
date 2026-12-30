@@ -1,63 +1,57 @@
-# 兼容性
+# Compatibility
 
-Neoplay 针对 NeoForge 1.21.1 做了专门适配，并包含若干可选兼容层。兼容 mixin 会根据运行环境加载；没有安装对应 Mod 时不会启用。
+Neoplay targets NeoForge 1.21.1 and includes optional integrations. Each compatibility mixin loads only when its corresponding mod is installed.
 
 ## C2ME
 
-C2ME 会改变区块系统的执行路径。Neoplay 对区块加载、卸载和录制初始化做了兼容处理，避免在异步区块流程中直接触碰不安全的服务端状态。
+C2ME changes how the server processes chunks. Neoplay adapts its chunk load, unload, and recording initialization hooks to avoid unsafe access to server state during asynchronous work.
 
-建议测试：
+To verify the integration
 
-1. 安装 C2ME 与 Neoplay。
-2. 启动区块录制。
-3. 快速移动、传送或加载新区块。
-4. 停止录制并检查 `.mcpr` 和 `.zip` 是否保存。
+1. Install C2ME and Neoplay.
+2. Start an area recording.
+3. Move quickly, teleport, or load new chunks.
+4. Stop the recording and check that the expected MCPR and ZIP files were saved.
 
 ## Carpet
 
-Carpet 兼容层处理假玩家相关录制行为，包括假玩家连接和视距更新。
+Neoplay handles recording for Carpet's fake player connections and view distance updates.
 
 ## VMP
 
-VMP 接管实体追踪时，Neoplay 会同步更新区块录制的实体追踪范围。
+When VMP manages entity tracking, Neoplay updates the entity tracking range for area recordings.
 
-## Servux 与 Syncmatica
+## Servux and Syncmatica
 
-Servux 和 Syncmatica 会发送一些客户端辅助网络包。Neoplay 会过滤不适合写入回放的辅助包，避免回放编码失败。
+These mods send auxiliary packets to clients. Neoplay filters packets that cannot be replayed to avoid encoding failures.
 
 ## CMagic
 
-CMagic 兼容默认关闭，需要手动执行 `/replay cmagic enable` 或修改 `cmagic_compat.enabled`。
+CMagic integration is disabled by default. Enable it with `/replay cmagic enable` or `cmagic_compat.enabled`.
 
-启用后，Neoplay 会监听 `cmagic` 的 `OperaEvent.PerformStateChangeEvent`：
+Once enabled, Neoplay listens for CMagic's `OperaEvent.PerformStateChangeEvent` events.
 
-- 从待机切换到演出时，自动录制当前在线的 majo 和 operator 玩家。
-- 从演出切换到待机时，自动停止并保存这些自动录制。
-- 如果某个玩家已经有手动录制，CMagic 自动录制会跳过该玩家，不会接管或覆盖手动录制。
+- A transition from idle to performing starts recording online majo and operator players.
+- A transition back to idle stops and saves those automatic recordings.
+- Players with an existing manual recording are skipped. Their recording continues independently.
 
-自动录制文件默认位于：
-
-```text
-recordings/cmagic/<session>/<role>/<name>/
-```
-
-文件名前缀默认为 `cmagic-`。查看和下载使用：
+Automatic recordings go to `recordings/cmagic/<session>/<role>/<name>/`. Their default filename prefix is `cmagic-`.
 
 ```mcfunction
 /replay view cmagic <session> <role> <name> <replay>
 /replay download cmagic <session> <role> <name> <replay>
 ```
 
-## 排查顺序
+## Troubleshooting
 
-遇到兼容问题时，优先提供：
+Include the following information when reporting compatibility issues.
 
 1. `latest.log`
 2. `debug.log`
-3. Neoplay 版本
-4. NeoForge 版本
-5. 同服 Mod 列表
-6. 使用的录制格式：`replay_mod`、`flashback` 或 `both`
-7. 如果是 CMagic 自动录制，提供 CMagic 会话名、role 和玩家目录名
+3. Neoplay version
+4. NeoForge version
+5. The server's mod list
+6. Recording format (`replay_mod`, `flashback`, or `both`)
+7. For automatic CMagic recordings, the session name, role, and player directory
 
-如果 `/replay view` 报错，请同时说明打开的是 `.mcpr` 还是 `.zip`。`.zip` 不是 `/replay view` 的目标格式。
+For a playback error, include the file extension. The server-side viewer expects an MCPR file. Flashback ZIP files open in a client with Flashback.

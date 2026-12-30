@@ -154,7 +154,7 @@ interface ReplayWriter {
             try {
                 val additional = Component.empty()
                 if (save) {
-                    this.broadcastToOpsAndConsole("正在保存回放 ${this.name}，请不要停止服务器。")
+                    this.broadcastToOpsAndConsole("Saving replay ${this.name}. Keep the server running until it finishes.")
                     writer.invoke()
                     val output = this.getOutputPath()
                     size = output.fileSize()
@@ -167,31 +167,31 @@ interface ReplayWriter {
                                 this.recorder.getViewingCommand()
                             )).withHoverEvent(HoverEvent(
                                 HoverEvent.Action.SHOW_TEXT,
-                                Component.literal("点击查看回放")
+                                Component.literal("Click to view the replay")
                             ))
                         } else {
                             base.withHoverEvent(HoverEvent(
                                 HoverEvent.Action.SHOW_TEXT,
-                                Component.literal("Flashback 回放请使用客户端 Flashback 打开")
+                                Component.literal("Open Flashback replays with the Flashback client mod")
                             ))
                         }
                     }
-                    additional.append("，已保存到 ")
+                    additional.append(". Saved to ")
                         .append(path)
-                        .append("，压缩后大小为 ${FileUtils.formatSize(size)}")
+                        .append(" (${FileUtils.formatSize(size)} compressed)")
                 }
                 try {
                     closer.invoke()
                     this.broadcastToOpsAndConsole(
-                        Component.literal("已成功关闭回放 ${this.name}").append(additional)
+                        Component.literal("Closed replay ${this.name}").append(additional)
                     )
                 } catch (exception: Exception) {
-                    val message = "关闭回放写入器失败"
+                    val message = "Could not close the replay writer"
                     this.broadcastToOps(Component.literal(message).append(additional))
                     ServerReplay.logger.error(message, exception)
                 }
             } catch (exception: Exception) {
-                val message = "写入回放 ${this.name} 失败"
+                val message = "Could not write replay ${this.name}"
                 this.broadcastToOps(Component.literal(message).withStyle {
                     it.withHoverEvent(HoverEvent(
                         HoverEvent.Action.SHOW_TEXT,

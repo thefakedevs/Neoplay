@@ -248,11 +248,11 @@ object ReplayCommand {
 
     private fun onEnable(context: CommandContext<CommandSourceStack>): Int {
         if (ServerReplay.config.enabled) {
-            context.source.sendFailure(Component.literal("Neoplay 已经启用。"))
+            context.source.sendFailure(Component.literal("Neoplay is already enabled."))
             return 0
         }
         ServerReplay.config.enabled = true
-        context.source.sendSuccess({ Component.literal("Neoplay 已启用。") }, true)
+        context.source.sendSuccess({ Component.literal("Neoplay is enabled.") }, true)
 
         ServerReplay.config.startPlayers(context.source.server)
         ServerReplay.config.startChunks(context.source.server)
@@ -262,7 +262,7 @@ object ReplayCommand {
 
     private fun onDisable(context: CommandContext<CommandSourceStack>): Int {
         if (!ServerReplay.config.enabled) {
-            context.source.sendFailure(Component.literal("Neoplay 已经禁用。"))
+            context.source.sendFailure(Component.literal("Neoplay is already disabled."))
             return 0
         }
         ServerReplay.config.enabled = false
@@ -272,7 +272,7 @@ object ReplayCommand {
         for (recorders in ChunkRecorders.recorders()) {
             recorders.stop()
         }
-        context.source.sendSuccess({ Component.literal("Neoplay 已禁用，并已停止全部录制。") }, true)
+        context.source.sendSuccess({ Component.literal("Neoplay is disabled. All recordings were stopped.") }, true)
         return 1
     }
 
@@ -285,9 +285,9 @@ object ReplayCommand {
             }
         }
         if (i > 0) {
-            context.source.sendSuccess({ Component.literal("已成功开始 $i 个录制。") }, true)
+            context.source.sendSuccess({ Component.literal("Started $i recording(s).") }, true)
         } else {
-            context.source.sendFailure(Component.literal("没有成功开始任何录制。"))
+            context.source.sendFailure(Component.literal("No recordings were started."))
         }
         return i
     }
@@ -326,12 +326,12 @@ object ReplayCommand {
     ): Int {
         val id = if (name != null) name else ChunkRecorders.generateName(area)
         if (!ChunkRecorders.isAvailable(area, id)) {
-            context.source.sendFailure(Component.literal("无法开始区块录制：该录制已经存在。"))
+            context.source.sendFailure(Component.literal("A recording already exists for this area or name."))
             return 0
         }
         val recorder = ChunkRecorders.create(area, id)
         recorder.start()
-        context.source.sendSuccess({ Component.literal("已成功开始区块录制：${recorder.getName()}") }, true)
+        context.source.sendSuccess({ Component.literal("Started area recording ${recorder.getName()}.") }, true)
         return 1
     }
 
@@ -349,9 +349,9 @@ object ReplayCommand {
             }
         }
         if (i > 0) {
-            context.source.sendSuccess({ Component.literal("已成功停止 $i 个录制。") }, true)
+            context.source.sendSuccess({ Component.literal("Stopped $i recording(s).") }, true)
         } else {
-            context.source.sendFailure(Component.literal("没有成功停止任何录制。"))
+            context.source.sendFailure(Component.literal("No recordings were stopped."))
         }
         return i
     }
@@ -384,11 +384,11 @@ object ReplayCommand {
         save: Boolean
     ): Int {
         if (recorder == null) {
-            context.source.sendFailure(Component.literal("没有找到该区域对应的录制。"))
+            context.source.sendFailure(Component.literal("No recording found for this area."))
             return 0
         }
         recorder.stop(save)
-        context.source.sendSuccess({ Component.literal("已成功停止录制。") }, true)
+        context.source.sendSuccess({ Component.literal("Stopped the recording.") }, true)
         return 1
     }
 
@@ -400,23 +400,23 @@ object ReplayCommand {
         for (recorder in recorders) {
             recorder.stop(save)
         }
-        context.source.sendSuccess({ Component.literal("已成功停止全部录制。") }, true)
+        context.source.sendSuccess({ Component.literal("Stopped all recordings.") }, true)
         return 1
     }
 
     private fun onReload(context: CommandContext<CommandSourceStack>): Int {
         ServerReplay.reload()
-        context.source.sendSuccess({ Component.literal("已成功重新加载配置。") }, true)
+        context.source.sendSuccess({ Component.literal("Reloaded the configuration.") }, true)
         return 1
     }
 
     private fun status(context: CommandContext<CommandSourceStack>): Int {
-        val builder = StringBuilder("Neoplay 当前")
-            .append(if (ServerReplay.config.enabled) "已启用" else "已禁用")
+        val builder = StringBuilder("Neoplay is ")
+            .append(if (ServerReplay.config.enabled) "enabled" else "disabled")
             .append("\n")
 
-        val players = this.getStatusFuture("玩家", PlayerRecorders.recorders())
-        val chunks = this.getStatusFuture("区块", ChunkRecorders.recorders())
+        val players = this.getStatusFuture("player", PlayerRecorders.recorders())
+        val chunks = this.getStatusFuture("area", ChunkRecorders.recorders())
         val closing = listOf(PlayerRecorders.closing(), ChunkRecorders.closing()).flatten()
 
         CompletableFuture.runAsync {
@@ -427,7 +427,7 @@ object ReplayCommand {
                 builder.append("${chunk.join()}\n")
             }
             if (closing.isNotEmpty()) {
-                builder.append("正在保存：\n")
+                builder.append("Saving recordings:\n")
                 for (saving in closing) {
                     builder.append("${saving.getName()}\n")
                 }
@@ -442,12 +442,12 @@ object ReplayCommand {
         }
 
         context.source.sendSuccess({
-            var message = "正在生成录制状态..."
+            var message = "Gathering recording status..."
             val accumulator = { time: Long, recorder: ReplayRecorder -> time + recorder.getTotalRecordingTime() }
             var time = PlayerRecorders.recorders().fold(0L, accumulator)
             time += ChunkRecorders.recorders().fold(0L, accumulator)
             if (ServerReplay.config.includeCompressedReplaySizeInStatus && TimeUnit.MILLISECONDS.toMinutes(time) > 30) {
-                message += "\n正在计算回放压缩大小，可能需要一些时间。"
+                message += "\nCalculating compressed replay sizes. This may take a moment."
             }
             Component.literal(message)
         }, true)
@@ -456,7 +456,7 @@ object ReplayCommand {
 
     private fun showEncoding(context: CommandContext<CommandSourceStack>): Int {
         context.source.sendSuccess({
-            Component.literal("当前默认录制模式：${this.encodingName(ServerReplay.config.defaultEncoding)}")
+            Component.literal("Default recording format: ${this.encodingName(ServerReplay.config.defaultEncoding)}")
         }, false)
         return 1
     }
@@ -468,15 +468,15 @@ object ReplayCommand {
         ServerReplay.config.defaultEncoding = type
         ReplayConfig.write(ServerReplay.config)
         context.source.sendSuccess({
-            Component.literal("默认录制模式已切换为 ${this.encodingName(type)}，该设置已写入配置文件，重启后仍会保留。")
+            Component.literal("Default recording format set to ${this.encodingName(type)} and saved to the configuration.")
         }, true)
         if (!type.serverViewable) {
             context.source.sendSuccess({
-                Component.literal("Flashback 回放会保存为 .zip；当前 /replay view 仍只支持 Replay Mod .mcpr。")
+                Component.literal("Flashback replays are saved as .zip files. /replay view opens Replay Mod .mcpr files.")
             }, false)
         } else if (type == ReplayWriterType.Both) {
             context.source.sendSuccess({
-                Component.literal("双格式录制会同时保存 .mcpr 和 .zip；/replay view 会打开 .mcpr，Flashback 文件请用 /replay download 下载。")
+                Component.literal("Dual-format recording saves both .mcpr and .zip files. Use /replay view for MCPR playback and /replay download to get the Flashback ZIP.")
             }, false)
         }
         return 1
@@ -492,17 +492,17 @@ object ReplayCommand {
 
     private fun cmagicStatus(context: CommandContext<CommandSourceStack>): Int {
         val config = ServerReplay.config.cmagicCompat
-        val session = CMagicCompat.activeSession() ?: "无"
+        val session = CMagicCompat.activeSession() ?: "none"
         context.source.sendSuccess({
-            Component.literal("CMagic 兼容：")
-                .append(if (config.enabled) "已启用" else "已禁用")
-                .append("\ncmagic Mod：")
-                .append(if (CMagicCompat.isLoaded()) "已加载" else "未加载")
-                .append("\n事件监听：")
-                .append(if (CMagicCompat.isAvailable()) "已注册" else "未注册")
-                .append("\n当前会话：$session")
-                .append("\n自动录制数量：${CMagicCompat.activeRecordingCount()}")
-                .append("\n录制目录：${config.recordingPath}")
+            Component.literal("CMagic integration: ")
+                .append(if (config.enabled) "enabled" else "disabled")
+                .append("\nCMagic mod: ")
+                .append(if (CMagicCompat.isLoaded()) "loaded" else "not loaded")
+                .append("\nEvent listener: ")
+                .append(if (CMagicCompat.isAvailable()) "registered" else "not registered")
+                .append("\nCurrent session: $session")
+                .append("\nAutomatic recordings: ${CMagicCompat.activeRecordingCount()}")
+                .append("\nRecording directory: ${config.recordingPath}")
         }, false)
         return 1
     }
@@ -510,11 +510,11 @@ object ReplayCommand {
     private fun enableCMagicCompat(context: CommandContext<CommandSourceStack>): Int {
         CMagicCompat.setEnabled(true)
         context.source.sendSuccess({
-            Component.literal("已启用 CMagic 开演/闭幕自动录制。该设置已写入配置文件，重启后仍会保留。")
+            Component.literal("Enabled automatic CMagic recording and saved the setting to the configuration.")
         }, true)
         if (!CMagicCompat.isLoaded()) {
             context.source.sendSuccess({
-                Component.literal("当前未检测到 cmagic Mod；安装并重启后兼容监听才会生效。")
+                Component.literal("CMagic was not detected. Install it and restart the server to activate the event listener.")
             }, false)
         }
         return 1
@@ -524,8 +524,8 @@ object ReplayCommand {
         val stopped = CMagicCompat.stopActiveRecordings()
         CMagicCompat.setEnabled(false)
         context.source.sendSuccess({
-            Component.literal("已禁用 CMagic 开演/闭幕自动录制。")
-                .append(if (stopped > 0) "已停止 $stopped 个 CMagic 自动录制。" else "")
+            Component.literal("Disabled automatic CMagic recording.")
+                .append(if (stopped > 0) " Stopped $stopped automatic CMagic recording(s)." else "")
         }, true)
         return 1
     }
@@ -552,12 +552,12 @@ object ReplayCommand {
                 1
             } catch (e: Exception) {
                 ServerReplay.logger.error("Failed to start replay viewer for ${player.scoreboardName} at ${replayPath}", e)
-                context.source.sendFailure(Component.literal("无法开始查看回放，请查看服务器日志。"))
+                context.source.sendFailure(Component.literal("Could not open the replay. See the server log for details."))
                 0
             }
         }
 
-        context.source.sendFailure(Component.literal("无法查看回放：文件 $replayName 不存在。"))
+        context.source.sendFailure(Component.literal("Replay file $replayName was not found."))
         return 0
     }
 
@@ -572,12 +572,12 @@ object ReplayCommand {
                 1
             } catch (e: Exception) {
                 ServerReplay.logger.error("Failed to start CMagic replay viewer for ${player.scoreboardName} at ${replayPath}", e)
-                context.source.sendFailure(Component.literal("无法开始查看 CMagic 回放，请查看服务器日志。"))
+                context.source.sendFailure(Component.literal("Could not open the CMagic replay. See the server log for details."))
                 0
             }
         }
 
-        context.source.sendFailure(Component.literal("无法查看 CMagic 回放：文件 $replayName 不存在。"))
+        context.source.sendFailure(Component.literal("CMagic replay file $replayName was not found."))
         return 0
     }
 
@@ -587,12 +587,12 @@ object ReplayCommand {
     ): Int {
         if (!ServerReplay.config.allowDownloadingReplays) {
             context.source.sendFailure(
-                Component.literal("回放下载已禁用，请先在配置中启用。")
+                Component.literal("Replay downloads are disabled. Enable them in the configuration.")
             )
             return 0
         }
         if (!ReplayHttpServer.isRunning()) {
-            context.source.sendFailure(Component.literal("回放下载服务未运行，请检查 replay_http_port 配置和服务器日志。"))
+            context.source.sendFailure(Component.literal("The replay download service is unavailable. Check replay_http_port and the server log."))
             return 0
         }
 
@@ -615,34 +615,34 @@ object ReplayCommand {
         val name = StringArgumentType.getString(context, "replay")
         val replay = this.findSavedReplayFile(rootPath, name)
         if (replay == null) {
-            context.source.sendFailure(Component.literal("无法下载回放：文件 $name 不存在。"))
+            context.source.sendFailure(Component.literal("Replay file $name was not found."))
             return 0
         }
         val path = "$root/${URLEncoder.encode(replay.name, StandardCharsets.UTF_8)}"
 
         val url = DownloadReplaysHttpInjector.createUrl(context.source.server, path)
-        val here = Component.literal("[点击这里]")
+        val here = Component.literal("[Click here]")
             .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)
             .withStyle { it.withClickEvent(ClickEvent(ClickEvent.Action.OPEN_URL, url)) }
-        val message = Component.literal("可以通过").append(here).append("下载回放。")
+        val message = Component.empty().append(here).append(" to download the replay.")
         context.source.sendSystemMessage(message)
         return 1
     }
 
     private fun downloadCMagicReplay(context: CommandContext<CommandSourceStack>): Int {
         if (!ServerReplay.config.allowDownloadingReplays) {
-            context.source.sendFailure(Component.literal("回放下载已禁用，请先在配置中启用。"))
+            context.source.sendFailure(Component.literal("Replay downloads are disabled. Enable them in the configuration."))
             return 0
         }
         if (!ReplayHttpServer.isRunning()) {
-            context.source.sendFailure(Component.literal("回放下载服务未运行，请检查 replay_http_port 配置和服务器日志。"))
+            context.source.sendFailure(Component.literal("The replay download service is unavailable. Check replay_http_port and the server log."))
             return 0
         }
 
         val name = StringArgumentType.getString(context, "replay")
         val replay = this.findSavedReplayFile(this.getCMagicReplayDirectory(context), name)
         if (replay == null) {
-            context.source.sendFailure(Component.literal("无法下载 CMagic 回放：文件 $name 不存在。"))
+            context.source.sendFailure(Component.literal("CMagic replay file $name was not found."))
             return 0
         }
 
@@ -653,10 +653,10 @@ object ReplayCommand {
             .joinToString("/") { URLEncoder.encode(it, StandardCharsets.UTF_8) }
 
         val url = DownloadReplaysHttpInjector.createUrl(context.source.server, path)
-        val here = Component.literal("[点击这里]")
+        val here = Component.literal("[Click here]")
             .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)
             .withStyle { it.withClickEvent(ClickEvent(ClickEvent.Action.OPEN_URL, url)) }
-        context.source.sendSystemMessage(Component.literal("可以通过").append(here).append("下载 CMagic 自动录制回放。"))
+        context.source.sendSystemMessage(Component.empty().append(here).append(" to download the automatic CMagic recording."))
         return 1
     }
 
@@ -686,9 +686,9 @@ object ReplayCommand {
             recorder.addMarker(name)
         }
         if (recorders.isNotEmpty()) {
-            context.source.sendSuccess({ Component.literal("已成功为 ${recorders.size} 个录制添加标记。") }, true)
+            context.source.sendSuccess({ Component.literal("Added a marker to ${recorders.size} recording(s).") }, true)
         } else {
-            context.source.sendFailure(Component.literal("没有成功为任何录制添加标记。"))
+            context.source.sendFailure(Component.literal("No markers were added."))
         }
         return 1
     }
@@ -699,13 +699,13 @@ object ReplayCommand {
     ): List<CompletableFuture<String>> {
         if (recorders.isNotEmpty()) {
             val futures = ArrayList<CompletableFuture<String>>()
-            futures.add(CompletableFuture.completedFuture("正在录制$type："))
+            futures.add(CompletableFuture.completedFuture("Active $type recordings:"))
             for (recorder in recorders) {
                 futures.add(recorder.getStatusWithSize())
             }
             return futures
         }
-        return listOf(CompletableFuture.completedFuture("当前没有录制$type"))
+        return listOf(CompletableFuture.completedFuture("No active $type recordings."))
     }
 
     private fun suggestChunkX(): SuggestionProvider<CommandSourceStack> {

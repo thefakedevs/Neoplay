@@ -403,7 +403,7 @@ class ChunkRecorder internal constructor(
             if (ServerReplay.config.notifyPlayersLoadingChunks) {
                 this.ignore {
                     this.server.playerList.broadcastSystemMessage(
-                        Component.literal("录制 ${this.getName()} 已暂停：区块已卸载。"),
+                        Component.literal("Paused recording ${this.getName()} because the chunks unloaded."),
                         false
                     )
                 }
@@ -419,7 +419,7 @@ class ChunkRecorder internal constructor(
             if (ServerReplay.config.notifyPlayersLoadingChunks) {
                 this.ignore {
                     this.server.playerList.broadcastSystemMessage(
-                        Component.literal("录制 ${this.getName()} 已恢复：区块已加载。"),
+                        Component.literal("Resumed recording ${this.getName()} because the chunks loaded."),
                         false
                     )
                 }

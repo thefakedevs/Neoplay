@@ -1,8 +1,8 @@
-# 指令手册
+# Commands
 
-所有主指令默认需要权限等级 `4`。
+Top-level commands require permission level `4`.
 
-## 基础管理
+## Administration
 
 ```mcfunction
 /replay enable
@@ -11,9 +11,9 @@
 /replay status
 ```
 
-`/replay status` 会显示当前录制状态、录制时长和文件大小信息。
+`/replay status` reports active recordings, their durations, and file sizes.
 
-## CMagic 兼容
+## CMagic integration
 
 ```mcfunction
 /replay cmagic
@@ -22,9 +22,9 @@
 /replay cmagic disable
 ```
 
-CMagic 兼容默认关闭。启用后，Neoplay 会监听 `cmagic` 的开演/闭幕事件：开演时自动录制当前在线的 majo 和 operator 玩家，闭幕时自动停止并保存这些自动录制。
+CMagic integration is disabled by default. When enabled, Neoplay starts recording online majo and operator players at the start of a performance. It stops and saves those recordings when the performance ends.
 
-## 切换录制格式
+## Recording formats
 
 ```mcfunction
 /replay encoding
@@ -39,16 +39,14 @@ CMagic 兼容默认关闭。启用后，Neoplay 会监听 `cmagic` 的开演/闭
 /replay mode both
 ```
 
-- `replay_mod`：保存 `.mcpr`，支持 `/replay view`。
-- `replay`：`replay_mod` 的短别名。
-- `flashback`：保存 `.zip`，通过 `/replay download` 下载后用 Flashback 客户端打开。
-- `both`：同时保存 `.mcpr` 和 `.zip`，查看命令打开 `.mcpr`。
+- `replay_mod` saves MCPR files that `/replay view` can open.
+- `replay` is an alias for `replay_mod`.
+- `flashback` saves ZIP files for playback in Flashback. Use `/replay download` to retrieve them.
+- `both` writes MCPR and ZIP files. The server-side viewer opens the MCPR.
 
-`/replay encoding` 和 `/replay mode` 都会显示当前默认录制模式。切换模式会写入 `config/Neoplay/config.json`，服务器重启后仍会保留。
+Run `/replay encoding` or `/replay mode` without arguments to show the current format. Changes are saved to `config/Neoplay/config.json`, persist across restarts, and apply to new recordings.
 
-切换格式只影响之后新启动的录制，不会改变已经在录制中的任务。
-
-## 玩家录制
+## Player recordings
 
 ```mcfunction
 /replay start players <players>
@@ -56,9 +54,9 @@ CMagic 兼容默认关闭。启用后，Neoplay 会监听 `cmagic` 的开演/闭
 /replay stop all [save]
 ```
 
-`save` 默认为 `true`。如果传入 `false`，停止时会丢弃本次录制。
+`save` defaults to `true`. Set it to `false` to discard the recording when it stops.
 
-## 区块录制
+## Area recordings
 
 ```mcfunction
 /replay start chunks from <fromX> <fromZ> to <toX> <toZ>
@@ -71,9 +69,9 @@ CMagic 兼容默认关闭。启用后，Neoplay 会监听 `cmagic` 的开演/闭
 /replay stop chunks all [save]
 ```
 
-区块坐标使用 Minecraft chunk 坐标，不是方块坐标。
+Enter positions and radii in Minecraft chunks.
 
-## 查看与下载
+## Viewing and downloading
 
 ```mcfunction
 /replay view players <name> <replay>
@@ -84,19 +82,19 @@ CMagic 兼容默认关闭。启用后，Neoplay 会监听 `cmagic` 的开演/闭
 /replay download cmagic <session> <role> <name> <replay>
 ```
 
-`/replay view` 只支持 `.mcpr`。如果使用 `flashback` 或 `both` 生成了 `.zip`，请使用 `/replay download` 下载。
+Use `/replay view` for MCPR files and `/replay download` to retrieve Flashback ZIP files.
 
-CMagic 自动录制和手动玩家录制分开保存，下载和查看也使用单独的 `cmagic` 子命令。路径结构默认为：
+Automatic CMagic recordings are stored separately and use the dedicated `cmagic` commands. The default directory layout is
 
 ```text
 recordings/cmagic/<session>/<role>/<name>/
 ```
 
-## 标记
+## Markers
 
 ```mcfunction
 /replay marker add players <players> [marker]
 /replay marker add chunks named <name> [marker]
 ```
 
-标记会写入当前录制文件。Replay Mod 和 Flashback 格式都会接收标记数据。
+Markers are saved with the current recording in both Replay Mod and Flashback formats.
