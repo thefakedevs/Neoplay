@@ -1,5 +1,11 @@
 # Neoplay
 
+## SvoCraft
+
+Серверная сборка для Minecraft 1.21.1, NeoForge 21.1.211+ и Kotlin for Forge 5.x. На остановленном сервере замените старый Neoplay в `mods/` на JAR с суффиксом `-all.jar` из [релизов форка](https://github.com/thefakedevs/Neoplay/releases) и запустите сервер. Для просмотра MCPR через `/replay view` клиенту устанавливать Neoplay не требуется. Для новых ZIP Flashback с предметами модов используйте Flashback NeoForge Fixed 1.0.27. Старые ZIP остаются без снимка реестров, поэтому для них понадобится новый экспорт с записью этих данных.
+
+Сборка восстанавливает пакеты ресурсов TaCZ при входе в MCPR и возвращении на сервер, записывает реестры NeoForge в новые Flashback ZIP и позволяет перематывать MCPR на паузе. Для записи сразу в оба формата используйте `/replay encoding both`. При первом подключении мода включите запись командой `/replay enable`.
+
 Neoplay 是一个面向 NeoForge 1.21.1 的服务端回放录制 Mod。它可以在服务器侧录制兼容 Replay Mod 的 `.mcpr` 回放文件，也可以切换为 Flashback `.zip` 录制格式，或同时录制两种格式，支持玩家录制、区块区域录制、服内查看 Replay Mod 回放和回放下载。
 
 本项目移植自 [senseiwells/ServerReplay](https://github.com/senseiwells/ServerReplay)，目标版本锁定为 Minecraft `1.21.1`。当前移植版完全基于 NeoForge 原生能力实现：使用 NeoForge 事件、ModDevGradle、Access Transformer 和 `neoforge.mods.toml` 元数据，不依赖 Fabric Loader、Fabric API 或运行时兼容层。

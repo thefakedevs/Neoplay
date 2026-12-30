@@ -26,27 +26,64 @@ import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.common.ClientboundCustomReportDetailsPacket
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket
+import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket
+import net.minecraft.network.protocol.common.ClientboundPingPacket
+import net.minecraft.network.protocol.common.ClientboundServerLinksPacket
+import net.minecraft.network.protocol.common.ClientboundStoreCookiePacket
+import net.minecraft.network.protocol.common.ClientboundTransferPacket
 import net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket
+import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
+import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket
+import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket
+import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket
+import net.minecraft.network.protocol.game.ClientboundChunkBatchStartPacket
+import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket
+import net.minecraft.network.protocol.game.ClientboundCommandsPacket
+import net.minecraft.network.protocol.game.ClientboundContainerClosePacket
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket
+import net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket
 import net.minecraft.network.protocol.game.ClientboundCooldownPacket
+import net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket
+import net.minecraft.network.protocol.game.ClientboundDebugSamplePacket
 import net.minecraft.network.protocol.game.ClientboundDeleteChatPacket
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket
+import net.minecraft.network.protocol.game.ClientboundHorseScreenOpenPacket
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket
+import net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket
+import net.minecraft.network.protocol.game.ClientboundOpenBookPacket
+import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket
+import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket
+import net.minecraft.network.protocol.game.ClientboundPlaceGhostRecipePacket
+import net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerCombatEndPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerCombatEnterPacket
+import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.network.protocol.game.ClientboundRecipePacket
+import net.minecraft.network.protocol.game.ClientboundSelectAdvancementsTabPacket
+import net.minecraft.network.protocol.game.ClientboundSetCameraPacket
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket
 import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket
+import net.minecraft.network.protocol.game.ClientboundTagQueryPacket
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket
 import net.minecraft.network.protocol.game.ClientboundTickingStepPacket
+import net.minecraft.network.protocol.game.ClientboundUpdateAdvancementsPacket
+import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket
+import net.minecraft.network.protocol.ping.ClientboundPongResponsePacket
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
+import net.neoforged.neoforge.registries.RegistryManager
+import net.neoforged.neoforge.registries.RegistrySnapshot
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -61,6 +98,7 @@ class FlashbackWriter(
     private val executor = Executors.newSingleThreadExecutor()
 
     private val writer = FlashbackChunkedWriter(this.path, this.recorder.server.registryAccess())
+    private val registrySnapshots = RegistryManager.takeSnapshot(RegistryManager.SnapshotType.SYNC_TO_CLIENT)
 
     private val movement = HashMultimap.create<ResourceKey<Level>, EntityMovement>()
     private val chunks = Object2IntOpenHashMap<ChunkPacketIdentity>()
@@ -90,7 +128,7 @@ class FlashbackWriter(
         this.chunks.defaultReturnValue(-1)
 
         this.executor.execute {
-            this.writer.startSnapshot()
+            this.startSnapshot()
             this.writer.endSnapshot()
             this.writer.writeAction(FlashbackAction.NextTick)
         }
@@ -116,11 +154,39 @@ class FlashbackWriter(
 
         this.executor.execute {
             this.writer.endChunk(ticks)
-            this.writer.startSnapshot()
+            this.startSnapshot()
         }
         this.recorder.takeSnapshot()
         this.executor.execute {
             this.writer.endSnapshot()
+        }
+    }
+
+    private fun startSnapshot() {
+        this.writer.startSnapshot()
+        // Flashback NeoForge Fixed applies this optional action before decoding packets
+        // with numeric registry IDs, including when seeking to a later chunk.
+        this.writer.writeAction(FlashbackAction.NeoForgeRegistrySnapshot) { buffer ->
+            buffer.writeVarInt(this.registrySnapshots.size)
+            for ((registry, snapshot) in this.registrySnapshots) {
+                buffer.writeResourceLocation(registry)
+                val ids = snapshot.ids.int2ObjectEntrySet()
+                if (ids.none { it.intKey < 0 || it.value == null }) {
+                    RegistrySnapshot.STREAM_CODEC.encode(buffer, snapshot)
+                } else {
+                    val mappedIds = ids.filter { it.intKey >= 0 && it.value != null }
+                    buffer.writeVarInt(mappedIds.size)
+                    for (entry in mappedIds) {
+                        buffer.writeVarInt(entry.intKey)
+                        buffer.writeResourceLocation(entry.value)
+                    }
+                    buffer.writeVarInt(snapshot.aliases.size)
+                    for ((alias, target) in snapshot.aliases) {
+                        buffer.writeResourceLocation(alias)
+                        buffer.writeResourceLocation(target)
+                    }
+                }
+            }
         }
     }
 
@@ -134,9 +200,22 @@ class FlashbackWriter(
         timestamp: Long,
         offThread: Boolean
     ): CompletableFuture<Int?> {
+        // Flashback replays cannot re-enter configuration under NeoForge: the
+        // recorded configuration packets are replayed on every seek and trigger
+        // Flashback's reconfiguration path, which skips NeoForge's handshake.
+        // The replay server already performs a real configuration phase on
+        // login, so only PLAY packets are exported into the Flashback ZIP.
+        if (protocol.id() == ConnectionProtocol.CONFIGURATION) {
+            return CompletableFuture.completedFuture(null)
+        }
+        // Flashback's ReplayGamePacketHandler rejects these packets with
+        // UnsupportedPacketException (for example minecraft:recipe and
+        // minecraft:keep_alive), and Flashback's own recorder never stores them.
+        if (FLASHBACK_UNSUPPORTED_PACKETS.contains(packet::class.java)) {
+            return CompletableFuture.completedFuture(null)
+        }
         val action = when (protocol.id()) {
             ConnectionProtocol.PLAY -> FlashbackAction.GamePacket
-            ConnectionProtocol.CONFIGURATION -> FlashbackAction.ConfigurationPacket
             else -> return CompletableFuture.completedFuture(null)
         }
 
@@ -328,6 +407,48 @@ class FlashbackWriter(
     }
 
     companion object {
+        // Mirrors the packets that Flashback's ReplayGamePacketHandler throws
+        // UnsupportedPacketException for, excluding packets handled specially
+        // by Flashback's replay server (custom payloads, bundles, movement and
+        // player chat, which Neoplay converts).
+        private val FLASHBACK_UNSUPPORTED_PACKETS = setOf(
+            ClientboundAwardStatsPacket::class.java,
+            ClientboundRecipePacket::class.java,
+            ClientboundUpdateRecipesPacket::class.java,
+            ClientboundOpenSignEditorPacket::class.java,
+            ClientboundContainerClosePacket::class.java,
+            ClientboundContainerSetContentPacket::class.java,
+            ClientboundHorseScreenOpenPacket::class.java,
+            ClientboundContainerSetDataPacket::class.java,
+            ClientboundPlayerAbilitiesPacket::class.java,
+            ClientboundPlayerCombatEndPacket::class.java,
+            ClientboundPlayerCombatEnterPacket::class.java,
+            ClientboundPlayerCombatKillPacket::class.java,
+            ClientboundSetCameraPacket::class.java,
+            ClientboundUpdateAdvancementsPacket::class.java,
+            ClientboundSelectAdvancementsTabPacket::class.java,
+            ClientboundPlaceGhostRecipePacket::class.java,
+            ClientboundCommandsPacket::class.java,
+            ClientboundCommandSuggestionsPacket::class.java,
+            ClientboundTagQueryPacket::class.java,
+            ClientboundOpenBookPacket::class.java,
+            ClientboundOpenScreenPacket::class.java,
+            ClientboundMerchantOffersPacket::class.java,
+            ClientboundBlockChangedAckPacket::class.java,
+            ClientboundCustomChatCompletionsPacket::class.java,
+            ClientboundChunkBatchStartPacket::class.java,
+            ClientboundChunkBatchFinishedPacket::class.java,
+            ClientboundDebugSamplePacket::class.java,
+            ClientboundKeepAlivePacket::class.java,
+            ClientboundPingPacket::class.java,
+            ClientboundStoreCookiePacket::class.java,
+            ClientboundTransferPacket::class.java,
+            ClientboundCustomReportDetailsPacket::class.java,
+            ClientboundServerLinksPacket::class.java,
+            ClientboundCookieRequestPacket::class.java,
+            ClientboundPongResponsePacket::class.java
+        )
+
         private val IGNORED_PACKETS = setOf(
             ClientboundStartConfigurationPacket::class.java,
             ClientboundFinishConfigurationPacket::class.java,

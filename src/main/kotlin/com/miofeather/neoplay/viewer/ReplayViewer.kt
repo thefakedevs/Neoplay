@@ -74,6 +74,7 @@ class ReplayViewer internal constructor(
 
     private var started = false
     private var closed = false
+    @Volatile
     private var teleported = false
     private var removedFromServer = false
 
@@ -95,8 +96,10 @@ class ReplayViewer internal constructor(
     private val gameProtocol = GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(this.server.registryAccess()))
 
     private val duration = this.replay.metaData.duration.milliseconds
+    @Volatile
     private var progress = Duration.ZERO
 
+    @Volatile
     private var target = Duration.ZERO
 
     private var position = Vec3.ZERO
@@ -109,6 +112,7 @@ class ReplayViewer internal constructor(
 
     var speedMultiplier = 1.0F
         private set
+    @Volatile
     var paused: Boolean = false
         private set
 
@@ -149,14 +153,19 @@ class ReplayViewer internal constructor(
         ReplayViewers.remove(this.player.uuid)
     }
 
-    fun restart() {
+    @Synchronized
+    fun restart() = restart(Duration.ZERO)
+
+    @Synchronized
+    private fun restart(timestamp: Duration) {
         if (!this.started) {
             return
         }
-        this.removeReplayState()
         this.streamJob?.cancel()
+        this.removeReplayState()
         this.teleported = false
-        this.target = Duration.ZERO
+        this.progress = Duration.ZERO
+        this.target = timestamp
 
         if (this.bossbar.isVisible) {
             this.send(ClientboundBossEventPacket.createAddPacket(this.bossbar))
@@ -183,6 +192,7 @@ class ReplayViewer internal constructor(
         }
     }
 
+    @Synchronized
     fun close() {
         if (this.closed) {
             return
@@ -210,15 +220,17 @@ class ReplayViewer internal constructor(
         }
     }
 
+    @Synchronized
     fun jumpTo(timestamp: Duration): Boolean {
         if (timestamp.isNegative() || timestamp > this.duration) {
             return false
         }
 
         if (this.progress > timestamp) {
-            this.restart()
+            this.restart(timestamp)
+        } else {
+            this.target = timestamp
         }
-        this.target = timestamp
         return true
     }
 
@@ -333,58 +345,56 @@ class ReplayViewer internal constructor(
 
     private suspend fun sendPackets(stream: ReplayInputStream, active: Supplier<Boolean>) {
         var lastTime = -1L
-        var data: PacketData? = stream.readPacket()
-        while (data != null && active.get()) {
-            val progress = data.time.milliseconds
-            if (lastTime != -1L && progress > this.target) {
-                delay(((data.time - lastTime) / this.speedMultiplier).toLong())
-            }
-
-            while (this.paused) {
-                delay(50)
-            }
-
-            when (data.packet.registry.state) {
-                State.CONFIGURATION -> this.sendConfigurationPacket(data, active)
-                State.PLAY -> {
-                    this.sendPlayPacket(data, active)
-                    this.updateProgress(progress)
-                    lastTime = data.time
+        while (active.get()) {
+            val data = stream.readPacket() ?: return
+            try {
+                val progress = data.time.milliseconds
+                if (lastTime != -1L && progress > this.target && !this.paused) {
+                    delay(((data.time - lastTime) / this.speedMultiplier).toLong())
                 }
-                else -> { }
-            }
 
-            data.release()
-            data = stream.readPacket()
+                // While paused, finish loading the initial snapshot and apply packets up to the seek target.
+                while (this.paused && this.teleported && progress > maxOf(this.target, this.progress)) {
+                    delay(50)
+                }
+                synchronized(this) {
+                    if (!active.get()) {
+                        return
+                    }
+                    when (data.packet.registry.state) {
+                        State.CONFIGURATION -> this.sendConfigurationPacket(data)
+                        State.PLAY -> {
+                            this.sendPlayPacket(data)
+                            this.updateProgress(progress)
+                            lastTime = data.time
+                        }
+                        else -> { }
+                    }
+                }
+            } finally {
+                data.release()
+            }
         }
-        // Release any remaining data
-        data?.release()
     }
 
-    private fun sendConfigurationPacket(data: PacketData, active: Supplier<Boolean>) {
+    private fun sendConfigurationPacket(data: PacketData) {
         val packet = data.packet.toClientboundConfigurationPacket()
         if (packet is ClientboundResourcePackPushPacket) {
             if (this.shouldSendPacket(packet)) {
                 val modified = modifyPacketForViewer(packet)
                 this.onSendPacket(modified)
-                if (!active.get()) {
-                    return
-                }
                 this.send(modified)
                 this.afterSendPacket(modified)
             }
         }
     }
 
-    private fun sendPlayPacket(data: PacketData, active: Supplier<Boolean>) {
+    private fun sendPlayPacket(data: PacketData) {
         val packet = data.packet.toClientboundPlayPacket(this.gameProtocol)
 
         if (this.shouldSendPacket(packet)) {
             val modified = modifyPacketForViewer(packet)
             this.onSendPacket(modified)
-            if (!active.get()) {
-                return
-            }
             this.send(modified)
             this.afterSendPacket(modified)
         }
@@ -445,6 +455,7 @@ class ReplayViewer internal constructor(
         RejoinedReplayPlayer.place(player, this.connection, afterLogin = {
             this.synchronizeClientLevel()
         })
+        this.resendModdedPackSync()
 
         (player as EntityInvoker).removeRemovalReason()
         level.addNewPlayer(player)
@@ -584,12 +595,23 @@ class ReplayViewer internal constructor(
     private fun afterSendPacket(packet: Packet<*>) {
         when (packet) {
             is ClientboundLoginPacket -> {
-                this.synchronizeClientLevel()
+                this.send(ClientboundRespawnPacket(packet.commonPlayerSpawnInfo, ClientboundRespawnPacket.KEEP_ALL_DATA))
+                this.resendModdedPackSync()
                 this.send(ClientboundGameEventPacket(CHANGE_GAME_MODE, GameType.SPECTATOR.id.toFloat()))
             }
             is ClientboundRespawnPacket -> {
                 this.send(ClientboundGameEventPacket(CHANGE_GAME_MODE, GameType.SPECTATOR.id.toFloat()))
             }
+            is ClientboundPlayerPositionPacket -> {
+                // A synthetic login or respawn starts a new client terrain wait.
+                this.send(ClientboundGameEventPacket(ClientboundGameEventPacket.LEVEL_CHUNKS_LOAD_START, 0.0F))
+            }
+        }
+    }
+
+    private fun resendModdedPackSync() {
+        for (packet in TaczPackSync.createPackets()) {
+            this.send(packet)
         }
     }
 
