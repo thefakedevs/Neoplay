@@ -14,6 +14,7 @@ public class ReplayMixinConfig implements IMixinConfigPlugin {
 	private static final String MIXIN_C2ME = MIXIN_COMPAT + "c2me.";
 	private static final String MIXIN_SERVUX = MIXIN_COMPAT + "servux.";
 	private static final String MIXIN_SYNCMATICA = MIXIN_COMPAT + "syncmatica.";
+	private static final String MIXIN_TACZ = MIXIN_COMPAT + "tacz.";
 	private static final String MIXIN_VMP = MIXIN_COMPAT + "vmp.";
 	private static final Set<String> C2ME_REPLACED_MIXINS = Set.of(
 		"com.miofeather.neoplay.mixin.chunk.ChunkHolderMixin",
@@ -36,6 +37,7 @@ public class ReplayMixinConfig implements IMixinConfigPlugin {
 		MIXIN_CARPET + "NetHandlerPlayServerFakeMixin", List.of(CARPET_FAKE_HANDLER),
 		MIXIN_SERVUX + "ServuxPacketMixin", SERVUX_PAYLOADS,
 		MIXIN_SYNCMATICA + "SyncmaticaPacketPayloadMixin", List.of(SYNCMATICA_PAYLOAD),
+		MIXIN_TACZ + "SoundManagerMixin", List.of("com.tacz.guns.sound.SoundManager", "com.tacz.guns.network.message.ServerMessageSound"),
 		MIXIN_VMP + "NearbyEntityTrackingMixin", List.of(VMP_TRACKING)
 	);
 

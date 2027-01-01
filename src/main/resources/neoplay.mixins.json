@@ -20,6 +20,7 @@
     "compat.c2me.TheChunkSystemMixin",
     "compat.servux.ServuxPacketMixin",
     "compat.syncmatica.SyncmaticaPacketPayloadMixin",
+    "compat.tacz.SoundManagerMixin",
     "compat.vmp.NearbyEntityTrackingMixin",
     "common.ChunkMapMixin",
     "common.MinecraftServerMixin",

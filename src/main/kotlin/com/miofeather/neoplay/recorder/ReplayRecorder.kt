@@ -128,6 +128,11 @@ abstract class ReplayRecorder(
     abstract val rotation: Vec2
 
     /**
+     * The recorded player when this is a player recording and that player is online.
+     */
+    open fun getRecordedPlayer(): ServerPlayer? = null
+
+    /**
      * Records an outgoing clientbound packet to the replay file.
      */
     open fun record(outgoing: Packet<*>) {

@@ -47,8 +47,8 @@ data class FlashbackMeta(
     class ChunkMeta(
         val duration: Int,
         @Suppress("unused")
-        @SerialName("forcePlayerSnapshot")
+        @SerialName("forcePlaySnapshot")
         @EncodeDefault(Mode.ALWAYS)
-        val forcePlayerSnapshot: Boolean = false
+        val forcePlayerSnapshot: Boolean = true
     )
 }

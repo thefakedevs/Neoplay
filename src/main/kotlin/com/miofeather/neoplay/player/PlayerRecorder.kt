@@ -79,6 +79,10 @@ class PlayerRecorder internal constructor(
         return this.player ?: throw IllegalStateException("Tried to get player before player joined")
     }
 
+    override fun getRecordedPlayer(): ServerPlayer? {
+        return this.player
+    }
+
     /**
      * This gets the name of the replay recording.
      * In the case for [PlayerRecorder]s it's just the name of

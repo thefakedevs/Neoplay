@@ -35,6 +35,21 @@ import net.minecraft.network.protocol.common.ClientboundStoreCookiePacket
 import net.minecraft.network.protocol.common.ClientboundTransferPacket
 import net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket
 import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket
+import com.mojang.datafixers.util.Pair
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket
+import net.minecraft.network.protocol.game.GameProtocols
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket
+import net.minecraft.network.protocol.game.ClientboundSetExperiencePacket
+import net.minecraft.network.protocol.game.ClientboundSetHealthPacket
+import net.minecraft.network.protocol.game.ClientboundLoginPacket
+import net.minecraft.network.syncher.SynchedEntityData
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.item.ItemStack
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
 import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket
@@ -84,6 +99,9 @@ import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
 import net.neoforged.neoforge.registries.RegistryManager
 import net.neoforged.neoforge.registries.RegistrySnapshot
+import java.lang.reflect.Field
+import java.util.EnumMap
+import java.util.Objects
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -104,7 +122,40 @@ class FlashbackWriter(
     private val chunks = Object2IntOpenHashMap<ChunkPacketIdentity>()
     private val recent = Object2ObjectOpenHashMap<ResourceKey<Level>, Long2IntOpenHashMap>()
 
+    // The recorded player's first-person state. Servers do not send the owning client its own
+    // hotbar, experience or swing updates, but Flashback's first-person spectate mode
+    // (ReplayServer -> ReplayPlayer) reads exactly those packets from the recorded player entity.
+    // Flashback's own client recorder synthesizes them in Recorder.writeLocalData; we do the
+    // ServerPlayer equivalent here without consuming any server-side dirty state.
+    private val playProtocol: ProtocolInfo<*> by lazy {
+        GameProtocols.CLIENTBOUND_TEMPLATE.bind(
+            RegistryFriendlyByteBuf.decorator(recorder.server.registryAccess())
+        )
+    }
+    private val entityDataItemsField: Field = run {
+        val fields = SynchedEntityData::class.java.declaredFields
+        val field = fields.firstOrNull { it.name == "itemsById" }
+            ?: fields.first { it.type.isArray && it.type.componentType.simpleName.contains("DataItem") }
+        field.apply { isAccessible = true }
+    }
+    private val lastInventorySlots = arrayOfNulls<ItemStack>(36)
+    private var lastSelectedSlot = -1
+    private var lastEquipment: EnumMap<EquipmentSlot, ItemStack>? = null
+    private var lastEntityData: Array<SynchedEntityData.DataValue<*>?>? = null
+    private var lastExperienceProgress = -1.0f
+    private var lastTotalExperience = -1
+    private var lastExperienceLevel = -1
+    private var lastFoodLevel = -1
+    private var lastSaturationLevel = -1.0f
+    private var lastHealth = -1.0f
+    private var lastSwinging = false
+    private var lastSwingTime = 0
+    private var lastPlayer: ServerPlayer? = null
+    private var lastPlayerId = -1
+
     private var dimension: ResourceKey<Level>? = null
+    @Volatile
+    private var writingSnapshot = false
 
     private var ticks = 1
     private var last = 0
@@ -142,7 +193,11 @@ class FlashbackWriter(
 
         val previous = this.dimension
         this.dimension = this.recorder.level.dimension()
+        if (previous != null && previous != this.dimension) {
+            this.resetLocalPlayerCache()
+        }
 
+        this.writeLocalPlayerData()
         this.writeActionAsync(FlashbackAction.NextTick)
         this.ticks++
         val ticks = this.ticks
@@ -156,7 +211,15 @@ class FlashbackWriter(
             this.writer.endChunk(ticks)
             this.startSnapshot()
         }
-        this.recorder.takeSnapshot()
+        this.writingSnapshot = true
+        try {
+            this.recorder.takeSnapshot()
+        } finally {
+            this.writingSnapshot = false
+        }
+        // Rejoin recreates the replay player. Full state must follow that spawn and
+        // precede endSnapshot, otherwise a direct seek restores default inventory data.
+        this.writeLocalPlayerData(forceFull = true)
         this.executor.execute {
             this.writer.endSnapshot()
         }
@@ -229,11 +292,20 @@ class FlashbackWriter(
             else -> packet
         }
 
-        return this.writeActionAsync(action) { buf ->
+        val result = this.writeActionAsync(action) { buf ->
             val start = buf.writerIndex()
             encodePacket(replacement, protocol, buf)
             buf.writerIndex() - start
         }
+        if (this.writingSnapshot && packet is ClientboundLoginPacket) {
+            // Flashback's own Recorder writes CreateLocalPlayer immediately after
+            // every snapshot login. Without it, clearLevel removes the fake player
+            // and the following full-state packets have no entity to update.
+            this.recorder.getRecordedPlayer()?.let { player ->
+                this.writeLocalPlayerSpawn(player)
+            }
+        }
+        return result
     }
 
     override fun writePlayer(player: ServerPlayer, packets: Collection<Packet<*>>) {
@@ -243,6 +315,7 @@ class FlashbackWriter(
                 this.recorder.record(packet)
             }
         }
+        this.writeLocalPlayerData(forceFull = true)
     }
 
     override fun writeLocalPlayerSpawn(player: ServerPlayer): Boolean {
@@ -371,6 +444,141 @@ class FlashbackWriter(
             }
         } catch (exception: Exception) {
             ServerReplay.logger.error("Failed to write Neoplay meta!", exception)
+        }
+    }
+
+    private fun writeLocalPlayerData(forceFull: Boolean = false) {
+        val player = this.recorder.getRecordedPlayer()
+        if (player == null) {
+            this.resetLocalPlayerCache()
+            return
+        }
+        if (forceFull || this.lastPlayer !== player || this.lastPlayerId != player.id) {
+            this.resetLocalPlayerCache()
+        }
+        this.lastPlayer = player
+        this.lastPlayerId = player.id
+        val packets = ArrayList<Packet<*>>()
+
+        if (player.experienceProgress != this.lastExperienceProgress ||
+            player.totalExperience != this.lastTotalExperience ||
+            player.experienceLevel != this.lastExperienceLevel
+        ) {
+            this.lastExperienceProgress = player.experienceProgress
+            this.lastTotalExperience = player.totalExperience
+            this.lastExperienceLevel = player.experienceLevel
+            packets.add(
+                ClientboundSetExperiencePacket(
+                    player.experienceProgress,
+                    player.totalExperience,
+                    player.experienceLevel,
+                )
+            )
+        }
+        val foodData = player.foodData
+        if (player.health != this.lastHealth ||
+            foodData.foodLevel != this.lastFoodLevel || foodData.saturationLevel != this.lastSaturationLevel
+        ) {
+            this.lastHealth = player.health
+            this.lastFoodLevel = foodData.foodLevel
+            this.lastSaturationLevel = foodData.saturationLevel
+            packets.add(ClientboundSetHealthPacket(player.health, foodData.foodLevel, foodData.saturationLevel))
+        }
+        val selectedSlot = player.inventory.selected
+        if (selectedSlot != this.lastSelectedSlot) {
+            this.lastSelectedSlot = selectedSlot
+            packets.add(ClientboundSetCarriedItemPacket(selectedSlot))
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val items = this.entityDataItemsField.get(player.entityData) as Array<SynchedEntityData.DataItem<*>?>
+        val previousData = this.lastEntityData
+        val currentData = arrayOfNulls<SynchedEntityData.DataValue<*>>(items.size)
+        val changedData = ArrayList<SynchedEntityData.DataValue<*>>()
+        for (index in items.indices) {
+            val item = items[index] ?: continue
+            val value = item.value()
+            currentData[index] = value
+            if (previousData == null || index >= previousData.size || !Objects.equals(previousData[index], value)) {
+                changedData.add(value)
+            }
+        }
+        this.lastEntityData = currentData
+
+        val previousEquipment = this.lastEquipment
+        val currentEquipment = EnumMap<EquipmentSlot, ItemStack>(EquipmentSlot::class.java)
+        val changedSlots = ArrayList<Pair<EquipmentSlot, ItemStack>>()
+        for (slot in EquipmentSlot.values()) {
+            val stack = player.getItemBySlot(slot)
+            currentEquipment[slot] = stack.copy()
+            if (previousEquipment == null || !previousEquipment.containsKey(slot) ||
+                !ItemStack.matches(previousEquipment.getValue(slot), stack)
+            ) {
+                changedSlots.add(Pair.of(slot, stack.copy()))
+            }
+        }
+        this.lastEquipment = currentEquipment
+
+        for (slot in 0 until 36) {
+            val stack = player.inventory.getItem(slot)
+            val previous = this.lastInventorySlots[slot]
+            if (previous == null || !ItemStack.matches(previous, stack)) {
+                this.lastInventorySlots[slot] = stack.copy()
+                packets.add(
+                    ClientboundContainerSetSlotPacket(
+                        ClientboundContainerSetSlotPacket.PLAYER_INVENTORY, 0, slot, stack.copy()
+                    )
+                )
+            }
+        }
+
+        // Mod callbacks must see the new stack before equipment/entity data.
+        if (changedSlots.isNotEmpty()) {
+            packets.add(ClientboundSetEquipmentPacket(player.id, changedSlots))
+        }
+        if (changedData.isNotEmpty()) {
+            packets.add(ClientboundSetEntityDataPacket(player.id, changedData))
+        }
+
+        if (!forceFull && player.swinging && (!this.lastSwinging || this.lastSwingTime > player.swingTime)) {
+            val animation = if (player.swingingArm == InteractionHand.MAIN_HAND) {
+                ClientboundAnimatePacket.SWING_MAIN_HAND
+            } else {
+                ClientboundAnimatePacket.SWING_OFF_HAND
+            }
+            packets.add(ClientboundAnimatePacket(player, animation))
+        }
+        this.lastSwingTime = player.swingTime
+        this.lastSwinging = player.swinging
+        packets.add(ClientboundSetEntityMotionPacket(player.id, player.deltaMovement))
+
+        for (packet in packets) {
+            this.writeSyntheticGamePacket(packet)
+        }
+    }
+
+    private fun resetLocalPlayerCache() {
+        this.lastInventorySlots.fill(null)
+        this.lastSelectedSlot = -1
+        this.lastEquipment = null
+        this.lastEntityData = null
+        this.lastExperienceProgress = -1.0f
+        this.lastTotalExperience = -1
+        this.lastExperienceLevel = -1
+        this.lastFoodLevel = -1
+        this.lastSaturationLevel = -1.0f
+        this.lastHealth = -1.0f
+        this.lastSwinging = false
+        this.lastSwingTime = 0
+        this.lastPlayer = null
+        this.lastPlayerId = -1
+    }
+
+    private fun writeSyntheticGamePacket(packet: Packet<*>) {
+        this.writeActionAsync(FlashbackAction.GamePacket) { buf ->
+            val start = buf.writerIndex()
+            encodePacket(packet, this.playProtocol, buf)
+            buf.writerIndex() - start
         }
     }
 
