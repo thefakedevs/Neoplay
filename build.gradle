@@ -48,6 +48,8 @@ sourceSets.main {
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    testCompileClasspath.extendsFrom compileClasspath
+    testRuntimeClasspath.extendsFrom runtimeClasspath
     modRuntimeLibraries
     shade
 }
@@ -117,6 +119,7 @@ dependencies {
     shade 'com.github.ReplayMod:ReplayStudio:aa5ab3a302'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

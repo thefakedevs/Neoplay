@@ -2,6 +2,10 @@ package com.miofeather.neoplay.writer
 
 import com.miofeather.neoplay.recorder.ReplayRecorder
 import com.miofeather.neoplay.util.DateTimeUtils
+import com.miofeather.neoplay.util.flashback.FlashbackMarkerResult
+import com.miofeather.neoplay.util.flashback.FlashbackOutputResult
+import com.miofeather.neoplay.util.flashback.FlashbackOutputStatus
+import com.miofeather.neoplay.util.flashback.FlashbackReportCapture
 import com.miofeather.neoplay.writer.flashback.FlashbackWriter
 import com.miofeather.neoplay.writer.replay_mod.ReplayModWriter
 import net.minecraft.network.ProtocolInfo
@@ -122,6 +126,33 @@ class CompositeReplayWriter(
         }
     }
 
+    override fun captureFlashbackReport(reportId: String): FlashbackReportCapture {
+        return this.flashbackWriter().captureFlashbackReport(reportId)
+    }
+
+    override fun markFlashbackReport(capture: FlashbackReportCapture): FlashbackMarkerResult {
+        return this.flashbackWriter().markFlashbackReport(capture)
+    }
+
+    override fun getFlashbackOutput(): CompletableFuture<FlashbackOutputResult> {
+        val flashback = this.writers.filterIsInstance<FlashbackWriter>()
+        if (flashback.isEmpty()) {
+            return CompletableFuture.completedFuture(
+                FlashbackOutputResult.withoutFlashback(this.recorder.recordingIdentity),
+            )
+        }
+        if (flashback.size != 1) {
+            return CompletableFuture.completedFuture(
+                FlashbackOutputResult(
+                    this.recorder.recordingIdentity,
+                    FlashbackOutputStatus.FAILED,
+                    message = "Composite recorder contains multiple Flashback writers",
+                ),
+            )
+        }
+        return flashback.single().getFlashbackOutput()
+    }
+
     override fun getRawRecordingSize(): Long {
         return this.writers.sumOf { it.getRawRecordingSize() }
     }
@@ -142,6 +173,15 @@ class CompositeReplayWriter(
         return synchronized(this.packetTargets) {
             this.packetTargets[packet] ?: this.writers
         }
+    }
+
+    private fun flashbackWriter(): FlashbackWriter {
+        val flashback = this.writers.filterIsInstance<FlashbackWriter>()
+        if (flashback.isEmpty()) {
+            throw UnsupportedOperationException("This recorder has no Flashback writer")
+        }
+        check(flashback.size == 1) { "Expected exactly one Flashback writer, found ${flashback.size}" }
+        return flashback.single()
     }
 
     companion object {

@@ -23,10 +23,13 @@ import kotlin.io.path.moveTo
 import kotlin.io.path.outputStream
 import kotlin.io.path.writeBytes
 
-class FlashbackChunkedWriter(
+class FlashbackChunkedWriter internal constructor(
     private val directory: Path,
-    access: RegistryAccess
+    access: RegistryAccess,
+    initialMeta: FlashbackMeta,
 ) {
+    constructor(directory: Path, access: RegistryAccess) : this(directory, access, FlashbackMeta())
+
     private val buffer = RegistryFriendlyByteBuf(Unpooled.buffer(), access)
 
     private var snapshot: SnapshotState = SnapshotState.Empty
@@ -35,7 +38,7 @@ class FlashbackChunkedWriter(
 
     private val markers = HashMap<String, FlashbackMarker>()
 
-    var meta = FlashbackMeta()
+    var meta = initialMeta
         private set
 
     init {

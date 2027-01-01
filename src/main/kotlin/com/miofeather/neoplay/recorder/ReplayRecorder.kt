@@ -13,6 +13,9 @@ import com.miofeather.neoplay.util.DebugPacketData
 import com.miofeather.neoplay.util.FileUtils
 import com.miofeather.neoplay.util.ReplayMarker
 import com.miofeather.neoplay.util.ReplayOptimizerUtils
+import com.miofeather.neoplay.util.flashback.FlashbackMarkerResult
+import com.miofeather.neoplay.util.flashback.FlashbackOutputResult
+import com.miofeather.neoplay.util.flashback.FlashbackReportCapture
 import com.miofeather.neoplay.util.getDebugName
 import com.miofeather.neoplay.writer.ReplayWriter
 import com.miofeather.neoplay.writer.ReplayWriter.Companion.broadcastToOpsAndConsole
@@ -53,6 +56,8 @@ abstract class ReplayRecorder(
     recordings: Path,
     fileNamePrefix: String = ""
 ) {
+    internal val recordingIdentity: UUID = UUID.randomUUID()
+
     private val packets by lazy { Object2ObjectOpenHashMap<String, DebugPacketData>() }
 
     // Writers can read recorder metadata off-thread as soon as they are created.
@@ -228,6 +233,48 @@ abstract class ReplayRecorder(
         val future = this.close(save && this.protocol.id() == ConnectionProtocol.PLAY)
         this.onClosing(future)
         return future
+    }
+
+    /**
+     * Captures a zero-based Flashback tick without writing a marker or doing network/I/O work.
+     * Call only on the server thread while this recorder is active. Repeating an ID returns the
+     * original capture. A rejected report simply never proceeds to [markFlashbackReport].
+     */
+    fun captureFlashbackReport(reportId: String): FlashbackReportCapture {
+        check(this.server.isSameThread) { "Flashback report capture must run on the server thread" }
+        check(this.started && !this.stopped) { "Cannot capture a report for an inactive recorder" }
+        return this.writer.captureFlashbackReport(reportId)
+    }
+
+    /**
+     * Adds the captured report ID to the full Flashback ZIP after the report is accepted.
+     * Returns [FlashbackMarkerResult.SOURCE_CLOSED] if this recording has already started closing.
+     * A capture from another recorder is rejected and can never mark the next match.
+     */
+    fun markFlashbackReport(capture: FlashbackReportCapture): FlashbackMarkerResult {
+        check(this.server.isSameThread) { "Flashback report marking must run on the server thread" }
+        require(capture.recordingId == this.recordingIdentity) {
+            "The report capture belongs to a different recording"
+        }
+        if (!this.started) {
+            throw IllegalStateException("Cannot mark a report for a recorder that has not started")
+        }
+        if (this.stopped) {
+            return FlashbackMarkerResult.SOURCE_CLOSED
+        }
+        return this.writer.markFlashbackReport(capture)
+    }
+
+    /**
+     * Returns the exact Flashback output outcome for this recorder. The future is pending while an
+     * active recording is open and completes only after save/close finishes. This method never
+     * stops the recorder and never blocks the calling thread.
+     */
+    fun getFlashbackOutput(): CompletableFuture<FlashbackOutputResult> {
+        if (!this.started && !this.stopped) {
+            return CompletableFuture.completedFuture(FlashbackOutputResult.notStarted(this.recordingIdentity))
+        }
+        return this.writer.getFlashbackOutput()
     }
 
     @JvmOverloads

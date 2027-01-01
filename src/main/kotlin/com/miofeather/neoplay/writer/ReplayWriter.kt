@@ -7,6 +7,9 @@ import com.miofeather.neoplay.mixin.network.IdDispatchCodecAccessor
 import com.miofeather.neoplay.recorder.ReplayRecorder
 import com.miofeather.neoplay.util.FileUtils
 import com.miofeather.neoplay.util.ReplayMarker
+import com.miofeather.neoplay.util.flashback.FlashbackMarkerResult
+import com.miofeather.neoplay.util.flashback.FlashbackOutputResult
+import com.miofeather.neoplay.util.flashback.FlashbackReportCapture
 import net.minecraft.ChatFormatting
 import net.minecraft.network.FriendlyByteBuf
 import net.minecraft.network.ProtocolInfo
@@ -83,6 +86,20 @@ interface ReplayWriter {
     }
 
     fun writeMarker(marker: ReplayMarker) {
+    }
+
+    fun captureFlashbackReport(reportId: String): FlashbackReportCapture {
+        throw UnsupportedOperationException("This writer does not support Flashback report captures")
+    }
+
+    fun markFlashbackReport(capture: FlashbackReportCapture): FlashbackMarkerResult {
+        throw UnsupportedOperationException("This writer does not support Flashback report markers")
+    }
+
+    fun getFlashbackOutput(): CompletableFuture<FlashbackOutputResult> {
+        return CompletableFuture.completedFuture(
+            FlashbackOutputResult.withoutFlashback(this.recorder.recordingIdentity),
+        )
     }
 
     fun getRawRecordingSize(): Long

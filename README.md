@@ -138,6 +138,8 @@ Use `/replay reload` after editing the configuration while the server is running
 
 `FlashbackExporter` exports a self-contained ZIP with two minutes before a report tick, one minute after it, and a rebased report marker. It can also be run manually with the `flashbackExport` Gradle task; no report plugin is required. See [the export API and time contract](docs/flashback-export.md).
 
+To capture a report ID/tick on an active recorder and later obtain that recorder's exact closed Flashback ZIP, see [Flashback report capture and saved output](docs/flashback-reporting.md).
+
 ## Build
 
 On Windows

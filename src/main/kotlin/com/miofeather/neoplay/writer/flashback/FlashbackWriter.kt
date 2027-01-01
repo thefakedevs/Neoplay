@@ -17,6 +17,11 @@ import com.miofeather.neoplay.util.ReplayMarker
 import com.miofeather.neoplay.util.flashback.FlashbackAction
 import com.miofeather.neoplay.util.flashback.FlashbackIO
 import com.miofeather.neoplay.util.flashback.FlashbackMarker.Location
+import com.miofeather.neoplay.util.flashback.FlashbackMarkerResult
+import com.miofeather.neoplay.util.flashback.FlashbackOutputResult
+import com.miofeather.neoplay.util.flashback.FlashbackOutputStatus
+import com.miofeather.neoplay.util.flashback.FlashbackReportCapture
+import com.miofeather.neoplay.util.flashback.validateFlashbackReportId
 import com.miofeather.neoplay.writer.ReplayWriter
 import com.miofeather.neoplay.writer.ReplayWriter.Companion.closeWithFeedback
 import com.miofeather.neoplay.writer.ReplayWriter.Companion.encodePacket
@@ -36,7 +41,9 @@ import net.minecraft.network.protocol.common.ClientboundTransferPacket
 import net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket
 import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket
 import com.mojang.datafixers.util.Pair
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket
+import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket
 import net.minecraft.network.protocol.game.GameProtocols
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket
@@ -45,13 +52,13 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket
 import net.minecraft.network.protocol.game.ClientboundSetExperiencePacket
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket
-import net.minecraft.network.protocol.game.ClientboundLoginPacket
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
-import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket
+import java.lang.reflect.Field
+import java.util.EnumMap
+import java.util.Objects
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket
 import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket
 import net.minecraft.network.protocol.game.ClientboundChunkBatchStartPacket
@@ -67,6 +74,7 @@ import net.minecraft.network.protocol.game.ClientboundDeleteChatPacket
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket
 import net.minecraft.network.protocol.game.ClientboundHorseScreenOpenPacket
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket
+import net.minecraft.network.protocol.game.ClientboundLoginPacket
 import net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket
 import net.minecraft.network.protocol.game.ClientboundOpenBookPacket
@@ -99,24 +107,67 @@ import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
 import net.neoforged.neoforge.registries.RegistryManager
 import net.neoforged.neoforge.registries.RegistrySnapshot
-import java.lang.reflect.Field
-import java.util.EnumMap
-import java.util.Objects
+import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.io.path.fileSize
+import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlin.io.path.outputStream
 import kotlin.io.path.pathString
 
-class FlashbackWriter(
+class FlashbackWriter private constructor(
     override val recorder: ReplayRecorder,
-    override val path: Path
+    override val path: Path,
+    private val recordingId: UUID,
+    private val executor: ExecutorService,
+    private val writer: FlashbackChunkedWriter,
+    private val registrySnapshotWriter: ((RegistryFriendlyByteBuf) -> Unit)?,
+    private val feedbackEnabled: Boolean,
+    private val serverThread: () -> Boolean,
+    private val dimensionSupplier: () -> ResourceKey<Level>,
 ): ReplayWriter {
-    private val executor = Executors.newSingleThreadExecutor()
+    constructor(recorder: ReplayRecorder, path: Path) : this(
+        recorder,
+        path,
+        recorder.recordingIdentity,
+        Executors.newSingleThreadExecutor(),
+        FlashbackChunkedWriter(path, recorder.server.registryAccess()),
+        null,
+        true,
+        { recorder.server.isSameThread },
+        { recorder.level.dimension() },
+    )
 
-    private val writer = FlashbackChunkedWriter(this.path, this.recorder.server.registryAccess())
-    private val registrySnapshots = RegistryManager.takeSnapshot(RegistryManager.SnapshotType.SYNC_TO_CLIENT)
+    internal constructor(
+        recorder: ReplayRecorder,
+        path: Path,
+        recordingId: UUID,
+        executor: ExecutorService,
+        writer: FlashbackChunkedWriter,
+        serverThread: () -> Boolean,
+        dimensionSupplier: () -> ResourceKey<Level>,
+        registrySnapshotWriter: (RegistryFriendlyByteBuf) -> Unit,
+    ) : this(
+        recorder,
+        path,
+        recordingId,
+        executor,
+        writer,
+        registrySnapshotWriter,
+        false,
+        serverThread,
+        dimensionSupplier,
+    )
+
+    private val registrySnapshots = if (this.registrySnapshotWriter == null) {
+        RegistryManager.takeSnapshot(RegistryManager.SnapshotType.SYNC_TO_CLIENT)
+    } else {
+        null
+    }
 
     private val movement = HashMultimap.create<ResourceKey<Level>, EntityMovement>()
     private val chunks = Object2IntOpenHashMap<ChunkPacketIdentity>()
@@ -159,6 +210,14 @@ class FlashbackWriter(
 
     private var ticks = 1
     private var last = 0
+    private var closeStarted = false
+
+    private val reportCaptures = HashMap<String, FlashbackReportCapture>()
+    private val confirmedReports = HashSet<String>()
+    private val flashbackOutput = CompletableFuture<FlashbackOutputResult>()
+
+    @Volatile
+    private var closeFailure: Throwable? = null
 
     override var markers: Int = 0
         private set
@@ -192,7 +251,7 @@ class FlashbackWriter(
         }
 
         val previous = this.dimension
-        this.dimension = this.recorder.level.dimension()
+        this.dimension = this.dimensionSupplier.invoke()
         if (previous != null && previous != this.dimension) {
             this.resetLocalPlayerCache()
         }
@@ -230,8 +289,14 @@ class FlashbackWriter(
         // Flashback NeoForge Fixed applies this optional action before decoding packets
         // with numeric registry IDs, including when seeking to a later chunk.
         this.writer.writeAction(FlashbackAction.NeoForgeRegistrySnapshot) { buffer ->
-            buffer.writeVarInt(this.registrySnapshots.size)
-            for ((registry, snapshot) in this.registrySnapshots) {
+            val customWriter = this.registrySnapshotWriter
+            if (customWriter != null) {
+                customWriter.invoke(buffer)
+                return@writeAction
+            }
+            val snapshots = checkNotNull(this.registrySnapshots)
+            buffer.writeVarInt(snapshots.size)
+            for ((registry, snapshot) in snapshots) {
                 buffer.writeResourceLocation(registry)
                 val ids = snapshot.ids.int2ObjectEntrySet()
                 if (ids.none { it.intKey < 0 || it.value == null }) {
@@ -346,7 +411,7 @@ class FlashbackWriter(
     }
 
     override fun writeCachedChunk(pos: ChunkPos): Boolean {
-        val dimension = this.recorder.level.dimension()
+        val dimension = this.dimensionSupplier.invoke()
         val chunks = this.recent[dimension] ?: return false
         val posAsLong = pos.toLong()
         if (!chunks.containsKey(posAsLong)) {
@@ -361,10 +426,50 @@ class FlashbackWriter(
 
     override fun writeMarker(marker: ReplayMarker) {
         this.markers++
+        val tick = this.currentTick()
+        val location = Location.from(marker.position, this.dimensionSupplier.invoke())
         this.executor.execute {
-            val location = Location.from(marker.position, this.recorder.level.dimension())
-            this.writer.addMarker(this.ticks, marker.name, marker.color, location)
+            this.writer.addMarker(tick, marker.name, marker.color, location)
         }
+    }
+
+    override fun captureFlashbackReport(reportId: String): FlashbackReportCapture {
+        check(this.serverThread.invoke()) { "Flashback report capture must run on the server thread" }
+        check(!this.closed) { "Cannot capture a report after the Flashback writer starts closing" }
+        validateFlashbackReportId(reportId)
+        this.reportCaptures[reportId]?.let { return it }
+
+        val capture = FlashbackReportCapture(this.recordingId, reportId, this.currentTick().toLong())
+        this.reportCaptures[reportId] = capture
+        return capture
+    }
+
+    override fun markFlashbackReport(capture: FlashbackReportCapture): FlashbackMarkerResult {
+        check(this.serverThread.invoke()) { "Flashback report marking must run on the server thread" }
+        require(capture.recordingId == this.recordingId) { "The report capture belongs to a different recording" }
+        require(this.reportCaptures[capture.reportId] == capture) {
+            "The report ID was not captured with these exact values"
+        }
+        if (capture.reportId in this.confirmedReports) {
+            return FlashbackMarkerResult.ALREADY_MARKED
+        }
+        if (this.closed) {
+            return FlashbackMarkerResult.SOURCE_CLOSED
+        }
+
+        this.confirmedReports += capture.reportId
+        this.markers++
+        val tick = Math.toIntExact(capture.tick)
+        this.executor.execute {
+            // The single writer executor preserves confirmation order. Flashback has one marker
+            // per position, so the last confirmed report at a shared tick wins in the full ZIP.
+            this.writer.addMarker(tick, capture.reportId, 0xFF0000, null)
+        }
+        return FlashbackMarkerResult.MARKED
+    }
+
+    override fun getFlashbackOutput(): CompletableFuture<FlashbackOutputResult> {
+        return this.flashbackOutput
     }
 
     override fun getRawRecordingSize(): Long {
@@ -376,23 +481,91 @@ class FlashbackWriter(
     }
 
     override fun close(duration: Long, save: Boolean): CompletableFuture<Long> {
-        val future = CompletableFuture.supplyAsync({
-            fun write() {
-                this.writer.endChunk(this.ticks)
-                this.writeCustomMeta()
-                FileUtils.zip(this.path, this.getOutputPath())
-            }
-            this.closeWithFeedback(save, ::write, this.writer::close)
-        }, this.executor)
+        if (this.closeStarted) {
+            return CompletableFuture.failedFuture(IllegalStateException("Flashback writer is already closing"))
+        }
+        this.closeStarted = true
+        val future = try {
+            CompletableFuture.supplyAsync({
+                var writeCompleted = false
+                var closeAttempted = false
+                try {
+                    fun write() {
+                        this.writer.endChunk(this.ticks)
+                        this.writeCustomMeta()
+                        FileUtils.zip(this.path, this.getOutputPath())
+                        writeCompleted = true
+                    }
+                    fun close() {
+                        closeAttempted = true
+                        try {
+                            this.writer.close()
+                        } catch (throwable: Throwable) {
+                            this.closeFailure = throwable
+                            throw throwable
+                        }
+                    }
+                    val size = if (this.feedbackEnabled) {
+                        this.closeWithFeedback(save, ::write, ::close)
+                    } else {
+                        this.closeDirect(save, ::write, ::close)
+                    }
+                    this.flashbackOutput.complete(
+                        inspectFlashbackOutput(
+                            this.recordingId,
+                            save,
+                            this.closeFailure,
+                            this.getOutputPath(),
+                            writeCompleted,
+                            closeAttempted,
+                        ),
+                    )
+                    size
+                } catch (throwable: Throwable) {
+                    this.flashbackOutput.complete(
+                        inspectFlashbackOutput(
+                            this.recordingId,
+                            save,
+                            throwable,
+                            this.getOutputPath(),
+                            writeCompleted,
+                            closeAttempted,
+                        ),
+                    )
+                    throw throwable
+                }
+            }, this.executor)
+        } catch (throwable: Throwable) {
+            this.flashbackOutput.complete(
+                inspectFlashbackOutput(this.recordingId, save, throwable, this.getOutputPath()),
+            )
+            throw throwable
+        }
         this.executor.shutdown()
         return future
+    }
+
+    private fun currentTick(): Int {
+        // ticks is the number of NextTick actions, including the service initial NextTick.
+        // Therefore the latest zero-based frame is ticks - 1, not ticks.
+        return this.ticks - 1
+    }
+
+    private fun closeDirect(save: Boolean, write: () -> Unit, close: () -> Unit): Long {
+        var size = 0L
+        if (save) {
+            write.invoke()
+            size = this.getOutputPath().fileSize()
+        }
+        close.invoke()
+        return size
     }
 
     private fun writeCachedChunk(
         packet: ClientboundLevelChunkWithLightPacket,
         protocol: ProtocolInfo<*>
     ): CompletableFuture<Int?> {
-        val dimension = this.recorder.level.dimension()
+        val dimension = this.dimensionSupplier.invoke()
         return this.writeActionAsync(FlashbackAction.CacheChunk) { buf ->
             val identity = ChunkPacketIdentity.of(packet)
             var index = this.chunks.getInt(identity)
@@ -677,4 +850,58 @@ class FlashbackWriter(
             return { FlashbackWriter(it, FileUtils.findNextAvailable(recordings.resolve(date))) }
         }
     }
+}
+
+internal fun inspectFlashbackOutput(
+    recordingId: UUID,
+    save: Boolean,
+    failure: Throwable?,
+    output: Path,
+    writeCompleted: Boolean = false,
+    closeAttempted: Boolean = false,
+): FlashbackOutputResult {
+    if (failure != null && (closeAttempted || !writeCompleted)) {
+        val detail = failure.message?.take(512) ?: failure.javaClass.simpleName
+        return FlashbackOutputResult(
+            recordingId,
+            FlashbackOutputStatus.FAILED,
+            message = "Flashback save/close failed: $detail",
+        )
+    }
+    if (!save) {
+        return FlashbackOutputResult(
+            recordingId,
+            FlashbackOutputStatus.CANCELLED,
+            message = "Saving was cancelled with stop(false)",
+        )
+    }
+    if (!output.isRegularFile() && (failure == null || writeCompleted)) {
+        return FlashbackOutputResult(
+            recordingId,
+            FlashbackOutputStatus.MISSING,
+            message = "Flashback output does not exist after close",
+        )
+    }
+    if (failure != null) {
+        val detail = failure.message?.take(512) ?: failure.javaClass.simpleName
+        return FlashbackOutputResult(
+            recordingId,
+            FlashbackOutputStatus.FAILED,
+            message = "Flashback save/close failed: $detail",
+        )
+    }
+    val size = Files.size(output)
+    if (size <= 0L) {
+        return FlashbackOutputResult(
+            recordingId,
+            FlashbackOutputStatus.EMPTY,
+            message = "Flashback output is empty after close",
+        )
+    }
+    return FlashbackOutputResult(
+        recordingId,
+        FlashbackOutputStatus.SAVED,
+        path = output,
+        sizeBytes = size,
+    )
 }
