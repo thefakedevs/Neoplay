@@ -134,6 +134,10 @@ The server generates `config/Neoplay/config.json`. Common settings include
 
 Use `/replay reload` after editing the configuration while the server is running.
 
+## Flashback fragment export
+
+`FlashbackExporter` exports a self-contained ZIP with two minutes before a report tick, one minute after it, and a rebased report marker. It can also be run manually with the `flashbackExport` Gradle task; no report plugin is required. See [the export API and time contract](docs/flashback-export.md).
+
 ## Build
 
 On Windows

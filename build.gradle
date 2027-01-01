@@ -115,6 +115,9 @@ dependencies {
     modRuntimeLibraries 'com.github.ReplayMod:ReplayStudio:aa5ab3a302'
 
     shade 'com.github.ReplayMod:ReplayStudio:aa5ab3a302'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar).configure {
@@ -185,5 +188,31 @@ idea {
     module {
         downloadSources = true
         downloadJavadoc = true
+    }
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+}
+
+def exportInput = providers.gradleProperty('flashbackInput')
+def exportTick = providers.gradleProperty('flashbackTick')
+def exportReportId = providers.gradleProperty('flashbackReportId')
+def exportOutput = providers.gradleProperty('flashbackOutput')
+
+tasks.register('flashbackExport', JavaExec) {
+    group = 'application'
+    description = 'Exports a self-contained Flashback fragment without the report plugin.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.miofeather.neoplay.util.flashback.FlashbackExportCliKt'
+
+    doFirst {
+        def values = [exportInput, exportTick, exportReportId, exportOutput]
+        def names = ['flashbackInput', 'flashbackTick', 'flashbackReportId', 'flashbackOutput']
+        def missing = names.findAll { !values[names.indexOf(it)].present }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Missing required properties: ${missing.join(', ')}")
+        }
+        args = values.collect { it.get() }
     }
 }
